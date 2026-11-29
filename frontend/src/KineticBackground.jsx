@@ -16,7 +16,7 @@ export default function KineticBackground() {
       dpr = Math.min(devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight;
       canvas.width = w*dpr; canvas.height = h*dpr; canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       ctx.setTransform(dpr,0,0,dpr,0,0);
-      const count = Math.min(260, Math.max(150, Math.floor(w*h/4800)));
+      const count = Math.min(360, Math.max(220, Math.floor(w*h/3200)));
       nodes = Array.from({length:count},(_,i)=>{
         // Distribute through a broad, softly spherical volume.
         const theta = Math.random()*Math.PI*2, z = Math.random()*2-1, rr = Math.sqrt(1-z*z);
@@ -32,7 +32,7 @@ export default function KineticBackground() {
       let x=n.x*Math.cos(a)-n.z*Math.sin(a), z=n.x*Math.sin(a)+n.z*Math.cos(a);
       let y=n.y*Math.cos(b)-z*Math.sin(b); z=n.y*Math.sin(b)+z*Math.cos(b);
       const perspective=480/(480+z*260);
-      return {x:w*.5+x*Math.min(w,h)*.62*perspective, y:h*.5+y*Math.min(w,h)*.62*perspective,
+      return {x:w*.5+x*Math.min(w,h)*.92*perspective, y:h*.5+y*Math.min(w,h)*.92*perspective,
         depth:z, scale:perspective};
     };
     const draw=()=>{
@@ -47,9 +47,9 @@ export default function KineticBackground() {
       // Connections, weighted by depth and pointer proximity.
       for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){
         const p=pts[i],q=pts[j],dx=q.x-p.x,dy=q.y-p.y,dist=Math.hypot(dx,dy);
-        if(dist<Math.min(150,Math.max(100,w*.115))){
+        if(dist<Math.min(185,Math.max(125,w*.15))){
           const midx=(p.x+q.x)/2,midy=(p.y+q.y)/2,near=pointer.active&&Math.hypot(midx-(pointer.nx*w/2+w/2),midy-(pointer.ny*h/2+h/2))<250;
-          const alpha=(1-dist/150)*(.11+Math.max(0,(p.depth+q.depth+2)/4)*.08)+(near?.24:0);
+          const alpha=(1-dist/185)*(.11+Math.max(0,(p.depth+q.depth+2)/4)*.08)+(near?.24:0);
           ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=`rgba(${near?"130,170,255":nodes[i].color},${Math.min(.5,alpha)})`;ctx.lineWidth=near?1.25:.65;ctx.stroke();
         }
       }

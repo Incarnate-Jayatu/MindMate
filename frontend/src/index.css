@@ -8,7 +8,7 @@
   --color-paper: #f5f7fc;
   --color-grid: #e3e9f6;
   --color-ink: #17204d;
-  --color-pencil: #5a6590;
+  --color-pencil: #39466f;
   --color-marker: #ffe45c;
   --color-pen: #d9363e;
   --color-pass: #1a8f5a;
@@ -167,3 +167,8 @@
 .kinetic-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 #root { position: relative; isolation: isolate; }
 @media (prefers-reduced-motion: reduce) { .kinetic-canvas { display: none; } }
+
+/* Enhanced fullscreen kinetic network and clearer secondary text */
+.kinetic-canvas { z-index: 0; }
+.text-pencil { color: #39466f !important; }
+.text-sm.text-pencil, .text-xs.text-pencil { font-weight: 500; }
