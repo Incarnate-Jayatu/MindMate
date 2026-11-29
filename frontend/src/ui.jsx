@@ -36,14 +36,16 @@ export function StatusChip({ status }) {
   return <span className={`chip ${CHIP[status] ?? "chip-unseen"}`}>{LABEL[status] ?? status}</span>;
 }
 
+
 export function Meter({ score, status }) {
-  const pct = Math.round(score * 100);
+  const pct = status === "unseen" ? 0 : Math.round(score * 100);
   return (
     <div className="meter" role="img" aria-label={`${pct}% score`}>
       <div className="meter-fill" style={{ width: `${pct}%`, background: FILL[status] ?? FILL.unseen }} />
     </div>
   );
 }
+
 
 export const Check = ({ color = "#fff" }) => (
   <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 5.5 11 12 3" stroke={color} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>

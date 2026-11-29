@@ -14,7 +14,9 @@ export default function TopicGrid({ items, insights }) {
             </div>
             <div className="mt-3 flex items-center gap-3">
               <div className="flex-1"><Meter score={c.score} status={c.status} /></div>
-              <span className="text-sm text-pencil">{Math.round(c.score * 100)}%</span>
+              <span className="text-sm text-pencil">
+                {c.status === "unseen" ? 0 : Math.round(c.score * 100)}%
+              </span>
             </div>
             {mis.length > 0 && (
               <ul className="mt-3 space-y-1.5 text-sm leading-relaxed">
