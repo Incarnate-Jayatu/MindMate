@@ -66,7 +66,7 @@ export default function KnowledgeMap({ map, insights, busy, codeOn, onPractice, 
               <path d="M20 0H0V20" fill="none" stroke="#e3e9f6" strokeWidth="1" />
             </pattern>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-              <path d="M0 0L10 5L0 10z" fill={INK} />
+              <path d="M0 0L10 5L0 10z" fill="#FFFFFF" />
             </marker>
           </defs>
           <rect width="100%" height="100%" fill="url(#mm-grid)" />
@@ -76,7 +76,7 @@ export default function KnowledgeMap({ map, insights, busy, codeOn, onPractice, 
               const x1 = a.x + W + 3, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2;
               return (
                 <path key={`${p}-${c.concept_id}`} d={`M${x1} ${y1} C${x1 + 40} ${y1}, ${x2 - 40} ${y2}, ${x2 - 3} ${y2}`}
-                  fill="none" stroke={INK} strokeWidth="2" markerEnd="url(#arrow)" />
+                  fill="none" stroke="#FFFFFF" strokeWidth="2" strokeOpacity="0.9" markerEnd="url(#arrow)" />
               );
             })
           )}
