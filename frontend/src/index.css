@@ -72,6 +72,14 @@
   .field::placeholder { color: var(--color-pencil); }
   .field:focus { outline: none; box-shadow: 0 0 0 4px var(--color-marker); }
 
+  /* difficulty picker */
+  .level { display: inline-flex; overflow: hidden; background: #fff; border: 2px solid var(--color-ink); border-radius: 12px; box-shadow: 3px 3px 0 var(--color-ink); }
+  .level-btn { padding: .5rem 1rem; font-family: var(--font-display); font-weight: 700; font-size: .95rem; cursor: pointer; background: #fff; border-right: 2px solid var(--color-ink); }
+  .level-btn:last-child { border-right: 0; }
+  .level-btn:hover:not(.level-on) { background: var(--color-sky); }
+  .level-on { background: var(--color-marker); }
+  @media (max-width: 420px) { .level-btn { padding: .5rem .7rem; font-size: .85rem; } }
+
   /* answer options */
   .opt {
     display: flex; align-items: center; gap: .8rem; width: 100%; text-align: left;

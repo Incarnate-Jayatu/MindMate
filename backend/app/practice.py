@@ -29,7 +29,9 @@ def next_code_question(db, user_id: int, concept_id: str, skip=()):
     return next(iter(db.query(CodeQuestion).filter(CodeQuestion.concept_id == concept_id, ~CodeQuestion.id.in_(done))
                      .order_by(CodeQuestion.difficulty, CodeQuestion.id)), None)
 
-def pick(db, user_id: int, concept_id: str | None = None, skip_code=()):
+LEVELS = {"easy": 1, "medium": 2, "hard": 3}
+
+def pick(db, user_id: int, concept_id: str | None = None, skip_code=(), level: str | None = None):
     """Returns (concept, status, score, question) or None when every concept is mastered."""
     chosen = choose_concept(db, user_id)
     if chosen is None:
@@ -38,7 +40,9 @@ def pick(db, user_id: int, concept_id: str | None = None, skip_code=()):
     if concept_id:  # learner picked a concept on the map (ignored if already mastered)
         c = next((x for x in open_ if x.id == concept_id), c)
 
-    if _target_difficulty(sc[c.id]) == 3 and runner.enabled():  # ready for the hardest level: write real code
+    forced = LEVELS.get(level or "")  # the learner chose Easy, Medium or Hard; otherwise difficulty follows their score
+    target = forced or _target_difficulty(sc[c.id])
+    if target == 3 and runner.enabled():  # hardest level: write real code
         cq = next_code_question(db, user_id, c.id, skip_code)
         if cq:
             return c, st[c.id], sc[c.id], cq
@@ -49,7 +53,8 @@ def pick(db, user_id: int, concept_id: str | None = None, skip_code=()):
         if a.question_id not in last or a.ts > last[a.question_id]:
             last[a.question_id] = a.ts
     fresh = [q for q in qs if q.id not in last]
-    target = _target_difficulty(sc[c.id])
+    if forced:
+        fresh = [q for q in fresh if q.difficulty == forced]
     if not fresh:  # question bank used up: create a brand-new variant instead of repeating
         v = variants.generate(db, c.id, target)
         if v:

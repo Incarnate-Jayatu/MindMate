@@ -136,7 +136,7 @@ def test_history_remembers_both_kinds_of_work(monkeypatch):
     monkeypatch.setenv("RUNNER", "local")
     with TestClient(app) as c:
         uid = make_user(c, "H", topics=["loops"])
-        q = c.get(f"/diagnostic?user_id={uid}").json()[0]
+        q = next(x for x in c.get(f"/diagnostic?user_id={uid}").json() if x["difficulty"] == 2)
         from tests.test_practice import _answer
         _answer(c, uid, q["id"], False)
         monkeypatch.setattr(judge.runner, "run_cpp", lambda src: runner.RunResult("compile_error", message="prog.cpp:20:5: error: oops"))

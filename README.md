@@ -1,3 +1,5 @@
+<p align="center"><img src="frontend/public/logo-wordmark.png" alt="MindMate" width="360"></p>
+
 # MindMate: Your Personal AI Programming Tutor
 
 [![CI](https://github.com/Incarnate-Jayatu/MindMate/actions/workflows/ci.yml/badge.svg)](https://github.com/Incarnate-Jayatu/MindMate/actions/workflows/ci.yml)
@@ -21,7 +23,8 @@ flowchart LR
 | **Sign in and history** | Sign in with Google (or use a guest session). Progress, topics and every answer are saved to your account, so you can continue on any device and review your history. Guest progress moves into your account when you sign in. |
 | **Code challenges** | 24 write-the-function questions, two per topic, graded by compiling and running your C++ against hidden tests. They appear in practice once a topic reaches the hardest level, or on demand from the knowledge map. |
 | **Choose your topics** | Pick which of the 12 topics to practice, on the start page or later under *My topics*. The diagnostic, practice and recommendations only use your choice, and your progress on other topics is kept. |
-| **Skill diagnosis** | A short quiz with one question per chosen topic sets the starting knowledge map. |
+| **Skill diagnosis** | A short check sets the starting knowledge map. It has one question per chosen topic and **always at least 3 questions**, so even a single topic gets a meaningful check. Retaking it gives questions you have not seen. |
+| **Difficulty levels** | Choose *Mixed* (easy to hard), *Easy*, *Medium* or *Hard* for the check and for practice. Mixed practice adapts to your score. A topic only counts as mastered after a medium or hard success, so easy questions alone cannot finish it. |
 | **Misconception detection** | Every wrong option maps to a named misunderstanding (e.g. `arr-off-by-one`, `rec-no-base`). 49 are tracked today. |
 | **Adaptive tutor** | A wrong answer gets a short explanation aimed at the diagnosed misconception. Uses an LLM when an API key is set, and a built-in fallback otherwise. |
 | **Adaptive practice** | The next question comes from the weakest concept (weak prerequisites first), with difficulty matched to the learner's score. |
@@ -124,11 +127,11 @@ Anthropic also works: set `ANTHROPIC_API_KEY` instead. If both are set, Groq is 
 | GET | `/code/selftest` | Runs a tiny program through the code runner to check the setup |
 | GET / PUT | `/users/{user_id}/topics` | Read or change the learner's chosen topics |
 | GET | `/concepts` | List concepts and prerequisites |
-| GET | `/diagnostic?user_id=` | One question per chosen topic (all topics without `user_id`) |
+| GET | `/diagnostic?user_id=&level=` | The check: one question per chosen topic, at least 3 in total. `level` is `mixed` (default), `easy`, `medium` or `hard` |
 | GET | `/questions?concept_id=` | All questions for a concept |
 | POST | `/attempts` | Grade an answer, detect the misconception, update mastery |
 | POST | `/tutor/explain` | Explanation for a wrong answer |
-| GET | `/practice/next?user_id=&concept_id=` | Next adaptive question (concept optional) |
+| GET | `/practice/next?user_id=&concept_id=&level=` | Next question (concept optional). `level` is `auto` (adapts to the score, default), `easy`, `medium` or `hard` |
 | GET | `/map/{user_id}` | Per-concept score, status and whether it is chosen |
 | GET | `/insights/{user_id}` | "Learn next" recommendation and misconception history |
 | GET | `/health` | Health check |
@@ -137,8 +140,8 @@ Everything that touches a learner's data needs the session token (`Authorization
 
 ## Google sign-in setup
 
-1. In the [Google Cloud console](https://console.cloud.google.com/) create a project, then open **APIs & Services → OAuth consent screen**. Choose *External*, fill in the app name and your email, and press **Publish app** so anyone can sign in (the basic profile permissions need no review).
-2. Open **Credentials → Create credentials → OAuth client ID → Web application**. Under *Authorized JavaScript origins* add your site (for example `https://your-app.vercel.app`) and `http://localhost:5173` for local use. No redirect URI is needed.
+1. In the [Google Cloud console](https://console.cloud.google.com/) create a project, then open **Google Auth Platform**. Under *Branding* fill in the app name and your email (the logo to upload is `frontend/public/logo-120.png`), choose *External* as the audience, and under *Audience* set the app to **In production** so anyone can sign in (the basic profile permissions need no review).
+2. Open **Clients → Create client → Web application**. Under *Authorized JavaScript origins* add your site (for example `https://your-app.vercel.app`) and `http://localhost:5173` for local use. No redirect URI is needed.
 3. Copy the **Client ID** into the backend environment variable `GOOGLE_CLIENT_ID`, and set `SESSION_SECRET` to a long random text (`python -c "import secrets; print(secrets.token_hex(32))"`).
 4. Restart the backend. The frontend reads the client id from `/auth/config`, so it needs no extra setting.
 
@@ -151,7 +154,7 @@ After deploying, open `/code/selftest` while signed in (or check `/code/status`)
 ## How mastery works
 
 - Each concept starts at a score of 0.5. Every answer moves it: `score = 0.7 × score + 0.3 × (1 if correct else 0)`.
-- Status is `weak` (below 40%), `learning`, or `mastered` (at least 75% and at least 3 distinct correct questions, code challenges included). Solving a code challenge counts once, like a correct answer; failed runs never lower the score.
+- Status is `weak` (below 40%), `learning`, or `mastered` (at least 75%, at least 3 distinct correct questions with at least one of them medium or hard, code challenges included). Solving a code challenge counts once, like a correct answer; failed runs never lower the score.
 - Generated variants have computed answers. Every stored answer and template was cross-checked by compiling and running the C++ with `g++` (340 programs, no mismatches).
 
 ## Testing

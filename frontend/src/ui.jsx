@@ -122,3 +122,32 @@ export function TopicPicker({ selected, onChange, concepts = [] }) {
     </div>
   );
 }
+
+export const DIFF_LABEL = { 1: "Easy", 2: "Medium", 3: "Hard" };
+export const MIN_CHECK = 3;
+export const checkSize = (topics) => Math.max(MIN_CHECK, topics);
+
+const LEVELS = [
+  ["mixed", "Mixed", "A spread from easy to hard. Practice adapts to your score."],
+  ["easy", "Easy", "The basics: simple reads and traces."],
+  ["medium", "Medium", "Typical exam-style questions."],
+  ["hard", "Hard", "Tricky cases and code challenges."],
+];
+
+/** How hard the check and practice questions should be. */
+export function LevelPicker({ value, onChange }) {
+  const current = LEVELS.find((l) => l[0] === value) ?? LEVELS[0];
+  return (
+    <div>
+      <div role="radiogroup" aria-label="Difficulty" className="level">
+        {LEVELS.map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)}
+            className={`level-btn ${value === id ? "level-on" : ""}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-pencil">{current[2]}</p>
+    </div>
+  );
+}

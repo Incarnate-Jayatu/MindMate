@@ -183,3 +183,41 @@ test("new Google learner starts with the topic picker, not an empty dashboard", 
   expect(await screen.findByText("Question 1 of 1")).toBeInTheDocument();
   expect(calls.some((c) => c[0] === "PUT" && c[1] === "/users/1/topics")).toBe(true);
 });
+
+test("a single topic still means a check of at least 3 questions, and the level is sent", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByText(/Learn DSA in C\+\+/);
+  expect(screen.getByText(/The check has 12 questions/)).toBeInTheDocument();
+  await user.click(screen.getByText("Clear"));
+  await user.click(screen.getByRole("checkbox", { name: "Arrays" }));
+  expect(screen.getByText(/The check has 3 questions/)).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mixed" })).toHaveAttribute("aria-checked", "true");
+  await user.click(screen.getByRole("radio", { name: "Hard" }));
+  expect(screen.getByRole("radio", { name: "Hard" })).toHaveAttribute("aria-checked", "true");
+  expect(screen.getByText(/Tricky cases and code challenges/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Your name"), "Jay");
+  await user.click(screen.getByRole("button", { name: "Start the check" }));
+  await screen.findByText("Question 1 of 1");
+  expect(calls.find((c) => c[1].startsWith("/diagnostic"))[1]).toBe("/diagnostic?user_id=1&level=hard");
+  expect(screen.getByText("Medium")).toBeInTheDocument();      // the question's own difficulty label (the mock question is level 2)
+});
+
+test("mixed sends no level, and Home lets a returning learner pick a level for practice or a new check", async () => {
+  localStorage.setItem("mindmate_token", "t");
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByText("Welcome back, Asha");
+  expect(screen.getByRole("button", { name: "Start a check (3 questions)" })).toBeInTheDocument();   // 2 topics, still 3
+  await user.click(screen.getByRole("radio", { name: "Medium" }));
+  await user.click(screen.getByRole("button", { name: "Continue practice" }));
+  await screen.findByText("Practice");
+  expect(calls.filter((c) => c[1].startsWith("/practice/next")).pop()[1]).toContain("level=medium");
+
+  await user.click(screen.getByRole("button", { name: "Home" }));
+  await screen.findByText("Welcome back, Asha");
+  await user.click(screen.getByRole("radio", { name: "Mixed" }));
+  await user.click(screen.getByRole("button", { name: "Start a check (3 questions)" }));
+  await screen.findByText("Question 1 of 1");
+  expect(calls.filter((c) => c[1].startsWith("/diagnostic")).pop()[1]).toBe("/diagnostic?user_id=1");   // mixed is the default, nothing to send
+});

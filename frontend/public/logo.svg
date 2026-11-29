@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34" width="512" height="512">
+  <title>MindMate</title>
+  <rect x="1" y="1" width="32" height="32" rx="9" fill="#17204d"/>
+  <path d="M10 22 17 11 24 22" stroke="#fff" stroke-width="2" fill="none"/>
+  <circle cx="10" cy="22" r="3.2" fill="#ffe45c"/>
+  <circle cx="17" cy="11" r="3.2" fill="#ffe45c"/>
+  <circle cx="24" cy="22" r="3.2" fill="#ffe45c"/>
+</svg>

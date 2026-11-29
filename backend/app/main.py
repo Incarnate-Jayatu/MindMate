@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
-from . import auth, judge, mastery as ms, practice, runner, topics, tutor
+from . import auth, checks, judge, mastery as ms, practice, runner, topics, tutor
 from .db import Base, engine, get_db, SessionLocal
 from .models import (Account, Attempt, CodeAttempt, CodeQuestion, Concept, Mastery, Misconception, Question, User)
 from .seed import seed
@@ -74,14 +74,15 @@ def _mastery_row(db: Session, user_id: int, concept_id: str) -> Mastery:
         db.add(m)
     return m
 
-def _distinct_correct(db: Session, user_id: int, concept_id: str) -> int:
-    """Different questions answered correctly in this topic, multiple choice and code together."""
-    mcq = (db.query(func.count(func.distinct(Attempt.question_id))).join(Question, Question.id == Attempt.question_id)
-           .filter(Attempt.user_id == user_id, Question.concept_id == concept_id, Attempt.correct.is_(True)).scalar())
+def _progress(db: Session, user_id: int, concept_id: str):
+    """(different questions answered correctly in this topic, whether one of them was medium or hard).
+    Multiple choice and code challenges count together; a solved code challenge is always hard."""
+    rows = (db.query(Attempt.question_id, Question.difficulty).join(Question, Question.id == Attempt.question_id)
+            .filter(Attempt.user_id == user_id, Question.concept_id == concept_id, Attempt.correct.is_(True)).distinct().all())
     code = (db.query(func.count(func.distinct(CodeAttempt.code_question_id)))
             .join(CodeQuestion, CodeQuestion.id == CodeAttempt.code_question_id)
-            .filter(CodeAttempt.user_id == user_id, CodeQuestion.concept_id == concept_id, CodeAttempt.verdict == "accepted").scalar())
-    return (mcq or 0) + (code or 0)
+            .filter(CodeAttempt.user_id == user_id, CodeQuestion.concept_id == concept_id, CodeAttempt.verdict == "accepted").scalar() or 0)
+    return len(rows) + code, code > 0 or any(d >= 2 for _, d in rows)
 
 def _me(db: Session, user_id: int) -> dict:
     u = db.get(User, user_id)
@@ -165,16 +166,15 @@ def concepts(db: Session = Depends(get_db)):
 
 # ---------------------------------------------------------------- multiple choice
 @app.get("/diagnostic")
-def diagnostic(request: Request, user_id: int | None = None, db: Session = Depends(get_db)):
-    """One medium-difficulty question per topic (difficulty 2), only for the learner's chosen topics."""
+def diagnostic(request: Request, user_id: int | None = None, level: str = "mixed", db: Session = Depends(get_db)):
+    """The starting check for the learner's chosen topics: at least 3 questions, at the chosen level
+    (mixed = a spread from easy to hard, or easy / medium / hard)."""
+    if level not in checks.ALL_LEVELS:
+        raise HTTPException(422, "level must be mixed, easy, medium or hard")
     if user_id:
         auth.require(request, user_id)
     sel = topics.selected_ids(db, user_id) if user_id else None
-    first = {}
-    for q in db.query(Question).filter(Question.difficulty == 2).order_by(Question.id):
-        if sel is None or q.concept_id in sel:
-            first.setdefault(q.concept_id, q)
-    return [_public(q) for q in first.values()]
+    return [_public(q) for q in checks.build_check(db, user_id, sel, level)]
 
 @app.get("/questions")
 def questions(concept_id: str, db: Session = Depends(get_db)):
@@ -194,7 +194,7 @@ def attempt(body: AttemptIn, request: Request, db: Session = Depends(get_db)):
     db.add(Attempt(user_id=body.user_id, question_id=q.id, choice=body.choice, correct=correct, misconception_id=mid))
     m = _mastery_row(db, body.user_id, q.concept_id)
     db.flush()
-    ms.update(m, correct, _distinct_correct(db, body.user_id, q.concept_id))
+    ms.update(m, correct, *_progress(db, body.user_id, q.concept_id))
     db.commit()
     misc = db.get(Misconception, mid) if mid else None
     return {"correct": correct, "answer_key": q.answer_key,
@@ -242,12 +242,14 @@ def tutor_status():
 
 # ---------------------------------------------------------------- practice
 @app.get("/practice/next")
-def practice_next(request: Request, user_id: int, concept_id: str | None = None, skip: str = "", db: Session = Depends(get_db)):
+def practice_next(request: Request, user_id: int, concept_id: str | None = None, skip: str = "", level: str = "auto", db: Session = Depends(get_db)):
     auth.require(request, user_id)
+    if level not in ("auto", *checks.LEVELS):
+        raise HTTPException(422, "level must be auto, easy, medium or hard")
     if not db.get(User, user_id):
         raise HTTPException(404, "user not found")
     skipped = [int(x) for x in skip.split(",") if x.strip().isdigit()]
-    r = practice.pick(db, user_id, concept_id, skipped)
+    r = practice.pick(db, user_id, concept_id, skipped, None if level == "auto" else level)
     if r is None:
         return {"done": True}
     c, status, score, q = r
@@ -375,7 +377,7 @@ def code_submit(body: CodeSubmitIn, request: Request, db: Session = Depends(get_
         if result["verdict"] == "accepted" and not already:  # solving it counts once, like a correct answer
             m = _mastery_row(db, body.user_id, cq.concept_id)
             db.flush()
-            ms.update(m, True, _distinct_correct(db, body.user_id, cq.concept_id))
+            ms.update(m, True, *_progress(db, body.user_id, cq.concept_id))
             mastery = {"concept_id": m.concept_id, "score": m.score, "status": m.status}
         db.commit()
     solved = already or result["verdict"] == "accepted"

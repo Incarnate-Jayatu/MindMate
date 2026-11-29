@@ -7,7 +7,7 @@ import Home from "./Home";
 import KnowledgeMap from "./KnowledgeMap";
 import { getToken, setToken } from "./session";
 import TopicGrid from "./TopicGrid";
-import { Btn, Check, CodeBlock, Cross, Logo, Meter, NAMES, StatusChip, TOPIC_IDS, TopicPicker, splitPrompt } from "./ui";
+import { Btn, Check, CodeBlock, Cross, DIFF_LABEL, LevelPicker, Logo, Meter, NAMES, StatusChip, TOPIC_IDS, TopicPicker, checkSize, splitPrompt } from "./ui";
 
 const SERVER_DOWN = "Can't reach the server. If the site was idle, give it a minute to wake up, then try again.";
 
@@ -39,6 +39,7 @@ export default function App() {
   const [codeMode, setCodeMode] = useState("practice");
   const [skipped, setSkipped] = useState([]);
   const [hist, setHist] = useState(null);
+  const [level, setLevel] = useState("mixed");
 
   const run = async (fn) => {
     setBusy(true);
@@ -117,7 +118,7 @@ export default function App() {
   };
 
   const beginDiagnostic = async (u) => {
-    const list = await api.diagnostic(u.id);
+    const list = await api.diagnostic(u.id, level);
     reset();
     setMode("diag");
     setAllDone(false);
@@ -139,6 +140,8 @@ export default function App() {
       await api.setTopics(user.id, selected);
       await beginDiagnostic(user);
     });
+
+  const retakeCheck = () => run(() => beginDiagnostic(user));
 
   const onGoogle = (credential) =>
     run(async () => {
@@ -171,7 +174,7 @@ export default function App() {
     });
 
   const loadPractice = async (conceptId = target, skip = skipped) => {
-    const r = await api.next(user.id, conceptId, skip);
+    const r = await api.next(user.id, conceptId, skip, level === "mixed" ? "auto" : level);
     if (r.done) return showResults(true);
     setFocus(r);
     if (r.kind === "code") {
@@ -354,6 +357,11 @@ export default function App() {
               <p className="font-hand mb-3 text-2xl text-pencil">pick your topics</p>
               <TopicPicker selected={selected} onChange={setSelected} concepts={concepts} />
             </div>
+            <div className="mt-6 max-w-xl">
+              <p className="mb-2 font-display text-lg font-bold">How hard should the check be?</p>
+              <LevelPicker value={level} onChange={setLevel} />
+              <p className="mt-3 text-sm text-pencil">The check has {checkSize(selected.length)} questions (always at least 3).</p>
+            </div>
             <form
               className="mt-8 flex max-w-md flex-col gap-3 sm:flex-row"
               onSubmit={(e) => {
@@ -385,7 +393,8 @@ export default function App() {
 
       {stage === "home" && user && (
         <Home user={user} map={map} insights={insights} concepts={concepts} selected={selected} setSelected={setSelected}
-          googleId={googleId} onGoogle={onGoogle} onStartCheck={startCheck} onPractice={() => startPractice()} busy={busy} />
+          level={level} setLevel={setLevel} googleId={googleId} onGoogle={onGoogle} onStartCheck={startCheck} onRetake={retakeCheck}
+          onPractice={() => startPractice()} busy={busy} />
       )}
 
       {stage === "quiz" && q && (
@@ -403,6 +412,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="font-display text-lg font-bold">{NAMES[q.concept_id] ?? q.concept_id}</span>
                 {mode === "practice" && focus && <StatusChip status={focus.status} />}
+                <span className="chip chip-unseen">{DIFF_LABEL[q.difficulty]}</span>
               </div>
               <p className="text-sm text-pencil">{mode === "diag" ? `Question ${i + 1} of ${qs.length}` : "Practice"}</p>
             </div>
@@ -513,7 +523,9 @@ export default function App() {
             {!allDone && " Practice a topic to move its bar."}
           </p>
           <TopicGrid items={shown} insights={insights} />
-          <div className="mt-8 flex flex-wrap items-center gap-5">
+          <p className="mb-2 mt-8 text-sm font-semibold">Difficulty</p>
+          <LevelPicker value={level} onChange={setLevel} />
+          <div className="mt-6 flex flex-wrap items-center gap-5">
             {allDone ? (
               <p className="font-display text-xl font-bold text-pass">Every topic is mastered. Nice work.</p>
             ) : (

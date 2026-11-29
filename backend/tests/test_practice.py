@@ -82,8 +82,8 @@ def test_prerequisite_gating():
 def test_topic_selection_limits_diagnostic_and_practice():
     with TestClient(app) as c:
         uid = make_user(c, "T", topics=["arrays", "sorting"])
-        assert set(c.get(f"/diagnostic?user_id={uid}").json()[i]["concept_id"] for i in range(2)) == {"arrays", "sorting"}
-        assert len(c.get(f"/diagnostic?user_id={uid}").json()) == 2
+        two_topic_check = c.get(f"/diagnostic?user_id={uid}").json()
+        assert len(two_topic_check) == 3 and {q["concept_id"] for q in two_topic_check} == {"arrays", "sorting"}   # at least 3 questions
         assert len(c.get("/diagnostic").json()) == 12
         flags = {m["concept_id"]: m["selected"] for m in c.get(f"/map/{uid}").json()}
         assert flags["arrays"] and flags["sorting"] and not flags["bst"] and not flags["queues"]
