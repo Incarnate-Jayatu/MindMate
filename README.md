@@ -194,4 +194,4 @@ The backend is hosted on Render and may go to sleep when inactive. Before starti
 ## Author
  - Jayatu ([@Incarnate-Jayatu](https://github.com/Incarnate-Jayatu)).
  - Manali ([@Manali0128](https://github.com/Manali0128)).
- - Asmi ([@asmideshpande307-commits](https://github.com/asmideshpande307-commits)).
+ - Asmi Deshpande ([@asmideshpande307-commits](https://github.com/asmideshpande307-commits)).
