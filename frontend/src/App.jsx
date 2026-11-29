@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, setUnauthorizedHandler } from "./api";
+import KineticBackground from "./KineticBackground.jsx";
 import { Avatar, GoogleButton } from "./auth";
 import CodeQuestion from "./CodeQuestion";
 import History from "./History";
@@ -306,7 +307,9 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-5 pb-20">
+    <>
+      <KineticBackground />
+      <div className="mx-auto max-w-5xl px-5 pb-20 relative z-10">
       <header className="flex flex-wrap items-center justify-between gap-3 py-6">
         <button type="button" className="flex items-center gap-3" onClick={user ? goHome : undefined} aria-label="MindMate home">
           <Logo />
@@ -536,6 +539,7 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
