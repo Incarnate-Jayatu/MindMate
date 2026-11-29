@@ -1,38 +1,71 @@
 import { useEffect, useRef } from "react";
 
-// Light-mode futuristic holographic field with perspective grid, orbit rings and cursor-reactive constellations.
+// A lightweight, dependency-free pseudo-3D neural field. Nodes live in 3D space,
+// rotate gently and respond to pointer position through parallax + repulsion.
 export default function KineticBackground() {
- const canvasRef=useRef(null);
- useEffect(()=>{
-  const canvas=canvasRef.current,ctx=canvas?.getContext("2d");if(!ctx)return;
-  let w=0,h=0,dpr=1,frame=0,t=0,running=true,points=[];
-  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const pointer={x:-999,y:-999,tx:-999,ty:-999,active:false};
-  const resize=()=>{w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);points=Array.from({length:Math.min(115,Math.max(55,Math.floor(w*h/15000)))},()=>({x:Math.random()*w,y:Math.random()*h,z:.25+Math.random()*.75,phase:Math.random()*6.28,r:1+Math.random()*1.8}));};
-  const move=e=>{pointer.tx=e.clientX;pointer.ty=e.clientY;pointer.active=true;},leave=()=>pointer.active=false;
-  function draw(){
-   t+=reduced?0:.006;pointer.x+=(pointer.tx-pointer.x)*.06;pointer.y+=(pointer.ty-pointer.y)*.06;ctx.clearRect(0,0,w,h);
-   const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,"rgba(222,242,255,.22)");bg.addColorStop(.5,"rgba(248,250,255,.08)");bg.addColorStop(1,"rgba(218,250,246,.20)");ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-   // Perspective holographic grid
-   ctx.strokeStyle="rgba(75,145,194,.075)";ctx.lineWidth=1;const horizon=h*.43;
-   for(let i=-16;i<=16;i++){ctx.beginPath();ctx.moveTo(w/2+i*22,horizon);ctx.lineTo(w/2+i*w*.075,h);ctx.stroke();}
-   for(let j=0;j<18;j++){let p=j/18,y=horizon+(h-horizon)*p*p;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
-   // HUD orbit rings in asymmetric positions
-   [[w*.16,h*.22,Math.min(w,h)*.14],[w*.84,h*.78,Math.min(w,h)*.19],[w*.77,h*.18,Math.min(w,h)*.09]].forEach(([cx,cy,r],i)=>{
-    ctx.save();ctx.translate(cx,cy);ctx.rotate(t*(i%2?-.15:.12));ctx.strokeStyle="rgba(62,150,207,.12)";
-    [1,.78,.55].forEach(s=>{ctx.beginPath();ctx.arc(0,0,r*s,0,Math.PI*2);ctx.stroke();});
-    ctx.setLineDash([3,9]);ctx.beginPath();ctx.arc(0,0,r*1.12,t*2+i,t*2+i+2.3);ctx.stroke();ctx.setLineDash([]);
-    for(let a=0;a<12;a++){let ang=a*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*r*.88,Math.sin(ang)*r*.88);ctx.lineTo(Math.cos(ang)*r,Math.sin(ang)*r);ctx.stroke();}ctx.restore();
-   });
-   const mapped=points.map(p=>{let x=p.x+Math.sin(t+p.phase)*18*p.z,y=p.y+Math.cos(t*1.2+p.phase)*14*p.z;if(pointer.active){let dx=x-pointer.x,dy=y-pointer.y,d=Math.hypot(dx,dy)||1,f=Math.max(0,1-d/230)*18*p.z;x+=dx/d*f;y+=dy/d*f;}return{x,y,p};});
-   mapped.forEach((a,i)=>mapped.slice(i+1).forEach(b=>{let d=Math.hypot(a.x-b.x,a.y-b.y);if(d<135){ctx.strokeStyle=`rgba(58,139,190,${(1-d/135)*.13*Math.min(a.p.z,b.p.z)})`;ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}}));
-   mapped.forEach(({x,y,p})=>{ctx.beginPath();ctx.arc(x,y,p.r*p.z,0,Math.PI*2);ctx.fillStyle=`rgba(55,145,200,${.22+.28*p.z})`;ctx.fill();ctx.beginPath();ctx.arc(x,y,p.r*p.z+2.5,0,Math.PI*2);ctx.strokeStyle="rgba(100,190,220,.12)";ctx.stroke();});
-   ctx.strokeStyle="rgba(61,160,206,.10)";ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(w*.5,h*.5,Math.min(w,h)*.35,t*.25,t*.25+1.1);ctx.stroke();
-   if(pointer.active){const g=ctx.createRadialGradient(pointer.x,pointer.y,0,pointer.x,pointer.y,190);g.addColorStop(0,"rgba(93,190,224,.13)");g.addColorStop(1,"rgba(93,190,224,0)");ctx.fillStyle=g;ctx.fillRect(pointer.x-190,pointer.y-190,380,380);}
-   if(!reduced&&running)frame=requestAnimationFrame(draw);
-  }
-  resize();draw();window.addEventListener("resize",resize);window.addEventListener("pointermove",move,{passive:true});window.addEventListener("pointerleave",leave);
-  return()=>{running=false;cancelAnimationFrame(frame);window.removeEventListener("resize",resize);window.removeEventListener("pointermove",move);window.removeEventListener("pointerleave",leave);};
- },[]);
- return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true"/>;
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!ctx) return;
+    let w = 0, h = 0, dpr = 1, raf = 0, nodes = [], tick = 0;
+    const pointer = { x: 0, y: 0, nx: 0, ny: 0, active: false };
+    const colors = ["99,102,241", "56,189,248", "167,139,250", "45,212,191", "129,140,248"];
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const resize = () => {
+      dpr = Math.min(devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight;
+      canvas.width = w*dpr; canvas.height = h*dpr; canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const count = Math.min(360, Math.max(220, Math.floor(w*h/3200)));
+      nodes = Array.from({length:count},(_,i)=>{
+        // Distribute through a broad, softly spherical volume.
+        const theta = Math.random()*Math.PI*2, z = Math.random()*2-1, rr = Math.sqrt(1-z*z);
+        const radius = .25+Math.random()*.78;
+        return { x:Math.cos(theta)*rr*radius, y:z*radius, z:Math.sin(theta)*rr*radius,
+          phase:Math.random()*Math.PI*2, size:.7+Math.random()*2.1, color:colors[i%colors.length], drift:Math.random()*.35 };
+      });
+    };
+    const onMove=e=>{pointer.nx=(e.clientX/w-.5)*2;pointer.ny=(e.clientY/h-.5)*2;pointer.active=true;};
+    const onLeave=()=>{pointer.active=false;pointer.nx=pointer.ny=0;};
+    const project=(n,rot)=>{
+      const a=rot+pointer.x*.22, b=pointer.y*.16;
+      let x=n.x*Math.cos(a)-n.z*Math.sin(a), z=n.x*Math.sin(a)+n.z*Math.cos(a);
+      let y=n.y*Math.cos(b)-z*Math.sin(b); z=n.y*Math.sin(b)+z*Math.cos(b);
+      const perspective=480/(480+z*260);
+      return {x:w*.5+x*Math.min(w,h)*.92*perspective, y:h*.5+y*Math.min(w,h)*.92*perspective,
+        depth:z, scale:perspective};
+    };
+    const draw=()=>{
+      tick+=.008; pointer.x+=(pointer.nx-pointer.x)*.035;pointer.y+=(pointer.ny-pointer.y)*.035;
+      ctx.clearRect(0,0,w,h);
+      // Ambient aurora-like wash
+      const wash=ctx.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.7);
+      wash.addColorStop(0,"rgba(73,86,180,.075)");wash.addColorStop(.45,"rgba(24,161,210,.035)");wash.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
+      if(pointer.active){const g=ctx.createRadialGradient(pointer.nx*w/2+w/2,pointer.ny*h/2+h/2,0,pointer.nx*w/2+w/2,pointer.ny*h/2+h/2,300);g.addColorStop(0,"rgba(90,110,255,.14)");g.addColorStop(1,"rgba(90,110,255,0)");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);}
+      const rot=tick+(pointer.x*.18); const pts=nodes.map(n=>project(n,rot));
+      // Connections, weighted by depth and pointer proximity.
+      for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){
+        const p=pts[i],q=pts[j],dx=q.x-p.x,dy=q.y-p.y,dist=Math.hypot(dx,dy);
+        if(dist<Math.min(185,Math.max(125,w*.15))){
+          const midx=(p.x+q.x)/2,midy=(p.y+q.y)/2,near=pointer.active&&Math.hypot(midx-(pointer.nx*w/2+w/2),midy-(pointer.ny*h/2+h/2))<250;
+          const alpha=(1-dist/185)*(.11+Math.max(0,(p.depth+q.depth+2)/4)*.08)+(near?.24:0);
+          ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=`rgba(${near?"130,170,255":nodes[i].color},${Math.min(.5,alpha)})`;ctx.lineWidth=near?1.25:.65;ctx.stroke();
+        }
+      }
+      // Depth-sorted luminous nodes
+      pts.map((p,i)=>({p,n:nodes[i]})).sort((a,b)=>a.p.depth-b.p.depth).forEach(({p,n})=>{
+        const pulse=.72+.28*Math.sin(tick*2.4+n.phase),r=n.size*p.scale*pulse;
+        ctx.beginPath();ctx.arc(p.x,p.y,r*5.5,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},${.035+.035*pulse})`;ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,r*2.1,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},.16)`;ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},${.55+.3*pulse})`;ctx.fill();
+      });
+      // Pointer focal rings
+      if(pointer.active){const x=pointer.nx*w/2+w/2,y=pointer.ny*h/2+h/2;ctx.beginPath();ctx.arc(x,y,35+Math.sin(tick*3)*3,0,Math.PI*2);ctx.strokeStyle="rgba(125,160,255,.25)";ctx.lineWidth=1;ctx.stroke();}
+      if(!reduced)raf=requestAnimationFrame(draw);
+    };
+    resize();draw();window.addEventListener("resize",resize);window.addEventListener("mousemove",onMove);window.addEventListener("mouseleave",onLeave);
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener("resize",resize);window.removeEventListener("mousemove",onMove);window.removeEventListener("mouseleave",onLeave);};
+  },[]);
+  return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true"/>;
 }
