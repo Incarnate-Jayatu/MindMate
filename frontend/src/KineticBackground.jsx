@@ -1,143 +1,38 @@
 import { useEffect, useRef } from "react";
 
-// A light, full-screen flowing-field animation. Soft ribbons and floating
-// particles bend gently toward the pointer without competing with the UI.
+// Light-mode futuristic holographic field with perspective grid, orbit rings and cursor-reactive constellations.
 export default function KineticBackground() {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!ctx) return;
-
-    let width = 0;
-    let height = 0;
-    let dpr = 1;
-    let frame = 0;
-    let time = 0;
-    let particles = [];
-    let running = true;
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const pointer = { x: 0, y: 0, tx: 0, ty: 0, active: false };
-    const palette = ["66, 153, 225", "45, 190, 190", "139, 132, 232", "117, 185, 220"];
-
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(150, Math.max(75, Math.floor((width * height) / 10500)));
-      particles = Array.from({ length: count }, (_, i) => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.12 + Math.random() * 0.32,
-        size: 1 + Math.random() * 2.2,
-        color: palette[i % palette.length],
-        drift: 12 + Math.random() * 34,
-      }));
-    };
-
-    const onPointerMove = (event) => {
-      pointer.tx = event.clientX;
-      pointer.ty = event.clientY;
-      pointer.active = true;
-    };
-    const onPointerLeave = () => { pointer.active = false; };
-
-    const draw = () => {
-      time += reducedMotion ? 0 : 0.006;
-      pointer.x += (pointer.tx - pointer.x) * 0.035;
-      pointer.y += (pointer.ty - pointer.y) * 0.035;
-      ctx.clearRect(0, 0, width, height);
-
-      // Soft colour atmosphere, deliberately pale so foreground text stays crisp.
-      const atmosphere = ctx.createLinearGradient(0, 0, width, height);
-      atmosphere.addColorStop(0, "rgba(190, 224, 255, 0.13)");
-      atmosphere.addColorStop(0.52, "rgba(224, 231, 255, 0.08)");
-      atmosphere.addColorStop(1, "rgba(190, 245, 239, 0.12)");
-      ctx.fillStyle = atmosphere;
-      ctx.fillRect(0, 0, width, height);
-
-      // Flowing aurora ribbons span the viewport rather than clustering centrally.
-      for (let band = 0; band < 5; band++) {
-        const baseY = height * (0.12 + band * 0.19);
-        const amplitude = 22 + band * 7;
-        const phase = time * (0.7 + band * 0.08) + band * 1.25;
-        ctx.beginPath();
-        for (let x = -30; x <= width + 30; x += 18) {
-          const wave = Math.sin(x * 0.0042 + phase) * amplitude
-            + Math.sin(x * 0.009 + phase * 0.72) * 11;
-          const influence = pointer.active
-            ? Math.exp(-Math.pow((x - pointer.x) / Math.max(180, width * 0.2), 2)) * (pointer.y - baseY) * 0.055
-            : 0;
-          const y = baseY + wave + influence;
-          if (x === -30) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = [
-          "rgba(92, 170, 232, 0.12)",
-          "rgba(70, 190, 185, 0.10)",
-          "rgba(151, 143, 231, 0.09)",
-          "rgba(106, 177, 218, 0.10)",
-          "rgba(119, 198, 190, 0.08)",
-        ][band];
-        ctx.lineWidth = 18 + band * 3;
-        ctx.lineCap = "round";
-        ctx.shadowBlur = 22;
-        ctx.shadowColor = "rgba(122, 184, 224, 0.12)";
-        ctx.stroke();
-      }
-      ctx.shadowBlur = 0;
-
-      // Airy particles drift along the field and gently respond to the pointer.
-      particles.forEach((particle) => {
-        const flow = Math.sin(time * 1.4 + particle.phase) * particle.drift;
-        let x = particle.x + flow + Math.sin(time + particle.phase) * 8;
-        let y = particle.y + Math.cos(time * 1.1 + particle.phase) * particle.drift * 0.55;
-        if (pointer.active) {
-          const dx = x - pointer.x;
-          const dy = y - pointer.y;
-          const distance = Math.hypot(dx, dy) || 1;
-          const force = Math.max(0, 1 - distance / 190) * 17;
-          x += (dx / distance) * force;
-          y += (dy / distance) * force;
-        }
-        const alpha = 0.22 + (Math.sin(time * 2 + particle.phase) + 1) * 0.12;
-        ctx.beginPath();
-        ctx.arc(x, y, particle.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${particle.color}, ${alpha})`;
-        ctx.fill();
-      });
-
-      // A subtle cursor aura gives the background a tactile response.
-      if (pointer.active) {
-        const glow = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 210);
-        glow.addColorStop(0, "rgba(112, 190, 235, 0.10)");
-        glow.addColorStop(1, "rgba(112, 190, 235, 0)");
-        ctx.fillStyle = glow;
-        ctx.fillRect(pointer.x - 210, pointer.y - 210, 420, 420);
-      }
-
-      if (!reducedMotion && running) frame = requestAnimationFrame(draw);
-    };
-
-    resize();
-    draw();
-    window.addEventListener("resize", resize);
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-    window.addEventListener("pointerleave", onPointerLeave);
-    return () => {
-      running = false;
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerleave", onPointerLeave);
-    };
-  }, []);
-
-  return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true" />;
+ const canvasRef=useRef(null);
+ useEffect(()=>{
+  const canvas=canvasRef.current,ctx=canvas?.getContext("2d");if(!ctx)return;
+  let w=0,h=0,dpr=1,frame=0,t=0,running=true,points=[];
+  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const pointer={x:-999,y:-999,tx:-999,ty:-999,active:false};
+  const resize=()=>{w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+"px";canvas.style.height=h+"px";ctx.setTransform(dpr,0,0,dpr,0,0);points=Array.from({length:Math.min(115,Math.max(55,Math.floor(w*h/15000)))},()=>({x:Math.random()*w,y:Math.random()*h,z:.25+Math.random()*.75,phase:Math.random()*6.28,r:1+Math.random()*1.8}));};
+  const move=e=>{pointer.tx=e.clientX;pointer.ty=e.clientY;pointer.active=true;},leave=()=>pointer.active=false;
+  function draw(){
+   t+=reduced?0:.006;pointer.x+=(pointer.tx-pointer.x)*.06;pointer.y+=(pointer.ty-pointer.y)*.06;ctx.clearRect(0,0,w,h);
+   const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,"rgba(222,242,255,.22)");bg.addColorStop(.5,"rgba(248,250,255,.08)");bg.addColorStop(1,"rgba(218,250,246,.20)");ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+   // Perspective holographic grid
+   ctx.strokeStyle="rgba(75,145,194,.075)";ctx.lineWidth=1;const horizon=h*.43;
+   for(let i=-16;i<=16;i++){ctx.beginPath();ctx.moveTo(w/2+i*22,horizon);ctx.lineTo(w/2+i*w*.075,h);ctx.stroke();}
+   for(let j=0;j<18;j++){let p=j/18,y=horizon+(h-horizon)*p*p;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+   // HUD orbit rings in asymmetric positions
+   [[w*.16,h*.22,Math.min(w,h)*.14],[w*.84,h*.78,Math.min(w,h)*.19],[w*.77,h*.18,Math.min(w,h)*.09]].forEach(([cx,cy,r],i)=>{
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(t*(i%2?-.15:.12));ctx.strokeStyle="rgba(62,150,207,.12)";
+    [1,.78,.55].forEach(s=>{ctx.beginPath();ctx.arc(0,0,r*s,0,Math.PI*2);ctx.stroke();});
+    ctx.setLineDash([3,9]);ctx.beginPath();ctx.arc(0,0,r*1.12,t*2+i,t*2+i+2.3);ctx.stroke();ctx.setLineDash([]);
+    for(let a=0;a<12;a++){let ang=a*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(ang)*r*.88,Math.sin(ang)*r*.88);ctx.lineTo(Math.cos(ang)*r,Math.sin(ang)*r);ctx.stroke();}ctx.restore();
+   });
+   const mapped=points.map(p=>{let x=p.x+Math.sin(t+p.phase)*18*p.z,y=p.y+Math.cos(t*1.2+p.phase)*14*p.z;if(pointer.active){let dx=x-pointer.x,dy=y-pointer.y,d=Math.hypot(dx,dy)||1,f=Math.max(0,1-d/230)*18*p.z;x+=dx/d*f;y+=dy/d*f;}return{x,y,p};});
+   mapped.forEach((a,i)=>mapped.slice(i+1).forEach(b=>{let d=Math.hypot(a.x-b.x,a.y-b.y);if(d<135){ctx.strokeStyle=`rgba(58,139,190,${(1-d/135)*.13*Math.min(a.p.z,b.p.z)})`;ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}}));
+   mapped.forEach(({x,y,p})=>{ctx.beginPath();ctx.arc(x,y,p.r*p.z,0,Math.PI*2);ctx.fillStyle=`rgba(55,145,200,${.22+.28*p.z})`;ctx.fill();ctx.beginPath();ctx.arc(x,y,p.r*p.z+2.5,0,Math.PI*2);ctx.strokeStyle="rgba(100,190,220,.12)";ctx.stroke();});
+   ctx.strokeStyle="rgba(61,160,206,.10)";ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(w*.5,h*.5,Math.min(w,h)*.35,t*.25,t*.25+1.1);ctx.stroke();
+   if(pointer.active){const g=ctx.createRadialGradient(pointer.x,pointer.y,0,pointer.x,pointer.y,190);g.addColorStop(0,"rgba(93,190,224,.13)");g.addColorStop(1,"rgba(93,190,224,0)");ctx.fillStyle=g;ctx.fillRect(pointer.x-190,pointer.y-190,380,380);}
+   if(!reduced&&running)frame=requestAnimationFrame(draw);
+  }
+  resize();draw();window.addEventListener("resize",resize);window.addEventListener("pointermove",move,{passive:true});window.addEventListener("pointerleave",leave);
+  return()=>{running=false;cancelAnimationFrame(frame);window.removeEventListener("resize",resize);window.removeEventListener("pointermove",move);window.removeEventListener("pointerleave",leave);};
+ },[]);
+ return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true"/>;
 }
