@@ -61,7 +61,7 @@ mindmate/
 
 ## Getting started
 
-**Requirements:** Python 3.12+ and Node.js 18+.
+**Requirements:** Python 3.12+ and Node.js 22.22.2+.
 
 Open two terminals.
 
