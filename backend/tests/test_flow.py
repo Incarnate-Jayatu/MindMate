@@ -1,11 +1,10 @@
-import os, tempfile
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/t.db"
 from fastapi.testclient import TestClient
+from tests.helpers import make_user
 from app.main import app
 
 def test_flow():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "Jay"}).json()["id"]
+        uid = make_user(c, "Jay")
         diag = c.get("/diagnostic").json()
         assert len(diag) == 12 and "answer_key" not in diag[0]
         q = next(x for x in diag if x["concept_id"] == "arrays")

@@ -13,17 +13,13 @@ flowchart LR
     E -->|not yet| B
     E -->|yes| F[Next topic]
 ```
----
-🌐 Live Website
-
-Explore the Interactive Project here:  🔗 https://mind-mate-omega.vercel.app/
-
----
 
 ## Features
 
 | Feature | How it works |
 |---|---|
+| **Sign in and history** | Sign in with Google (or use a guest session). Progress, topics and every answer are saved to your account, so you can continue on any device and review your history. Guest progress moves into your account when you sign in. |
+| **Code challenges** | 24 write-the-function questions, two per topic, graded by compiling and running your C++ against hidden tests. They appear in practice once a topic reaches the hardest level, or on demand from the knowledge map. |
 | **Choose your topics** | Pick which of the 12 topics to practice, on the start page or later under *My topics*. The diagnostic, practice and recommendations only use your choice, and your progress on other topics is kept. |
 | **Skill diagnosis** | A short quiz with one question per chosen topic sets the starting knowledge map. |
 | **Misconception detection** | Every wrong option maps to a named misunderstanding (e.g. `arr-off-by-one`, `rec-no-base`). 49 are tracked today. |
@@ -33,7 +29,7 @@ Explore the Interactive Project here:  🔗 https://mind-mate-omega.vercel.app/
 | **Endless fresh questions** | When the bank runs out, new variants are generated from templates with computed answers (no AI needed). |
 | **Knowledge map** | A prerequisite graph colored by status, a "learn next" recommendation, and a misconception history. |
 
-**Current topics (12):** arrays, loops, recursion, strings, stacks, queues, linked lists, doubly linked lists, binary search trees, searching, sorting and bit manipulation (81 hand-written questions plus generated variants). Prerequisites are shown on the knowledge map, for example queues build on stacks and binary search trees build on recursion and linked lists. A prerequisite you did not choose never blocks practice.
+**Current topics (12):** arrays, loops, recursion, strings, stacks, queues, linked lists, doubly linked lists, binary search trees, searching, sorting and bit manipulation (81 multiple-choice questions plus generated variants, and 24 code challenges). Prerequisites are shown on the knowledge map, for example queues build on stacks and binary search trees build on recursion and linked lists. A prerequisite you did not choose never blocks practice.
 
 ## Tech stack
 
@@ -105,6 +101,10 @@ Anthropic also works: set `ANTHROPIC_API_KEY` instead. If both are set, Groq is 
 | `GROQ_API_KEY` | backend | Enables AI explanations via Groq (optional). |
 | `GROQ_MODEL` | backend | Model override (default `openai/gpt-oss-120b`; `openai/gpt-oss-20b` is tried automatically if it is retired). |
 | `ANTHROPIC_API_KEY` | backend | Alternative AI provider (optional). |
+| `GOOGLE_CLIENT_ID` | backend | Enables Google sign-in (see below). Without it the app runs in guest mode only. |
+| `SESSION_SECRET` | backend | Long random text used to sign login sessions. **Required in production**, otherwise everyone is signed out whenever the server restarts. |
+| `RUNNER` | backend | Where code challenges run: `judge0` (default, public Judge0 service), `local` (g++ on this machine, development only) or `off`. |
+| `JUDGE0_URL` / `JUDGE0_KEY` | backend | Use your own Judge0 server instead of the public one (key only if it needs a token). |
 | `CORS_ORIGINS` | backend | Comma-separated frontend addresses allowed to call the API in production. |
 | `VITE_API_URL` | frontend | Backend address (default `http://127.0.0.1:8000`). Set at build time. |
 
@@ -112,7 +112,16 @@ Anthropic also works: set `ANTHROPIC_API_KEY` instead. If both are set, Groq is 
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/users` | Create a learner (optionally with the chosen `topics`) |
+| POST | `/users` | Start a guest learner (optionally with the chosen `topics`); returns a session token |
+| GET | `/auth/config` | Public Google client id (or null) |
+| POST | `/auth/google` | Exchange a Google sign-in for a MindMate session; a guest session is merged into the account |
+| GET | `/auth/me` | Who is signed in |
+| GET | `/history/{user_id}` | Summary, per-topic results and recent activity |
+| GET | `/code/status` | Whether code challenges are on |
+| GET | `/code/next?user_id=&concept_id=` | Next unsolved code challenge for a topic |
+| POST | `/code/submit` | Run the learner's code against the hidden tests |
+| POST | `/code/solution` | Reference solution (unlocks after three runs or a solve) |
+| GET | `/code/selftest` | Runs a tiny program through the code runner to check the setup |
 | GET / PUT | `/users/{user_id}/topics` | Read or change the learner's chosen topics |
 | GET | `/concepts` | List concepts and prerequisites |
 | GET | `/diagnostic?user_id=` | One question per chosen topic (all topics without `user_id`) |
@@ -124,20 +133,33 @@ Anthropic also works: set `ANTHROPIC_API_KEY` instead. If both are set, Groq is 
 | GET | `/insights/{user_id}` | "Learn next" recommendation and misconception history |
 | GET | `/health` | Health check |
 
-Interactive docs are served at `/docs`.
+Everything that touches a learner's data needs the session token (`Authorization: Bearer ...`) and only works for that learner's own id. Interactive docs are served at `/docs`.
+
+## Google sign-in setup
+
+1. In the [Google Cloud console](https://console.cloud.google.com/) create a project, then open **APIs & Services → OAuth consent screen**. Choose *External*, fill in the app name and your email, and press **Publish app** so anyone can sign in (the basic profile permissions need no review).
+2. Open **Credentials → Create credentials → OAuth client ID → Web application**. Under *Authorized JavaScript origins* add your site (for example `https://your-app.vercel.app`) and `http://localhost:5173` for local use. No redirect URI is needed.
+3. Copy the **Client ID** into the backend environment variable `GOOGLE_CLIENT_ID`, and set `SESSION_SECRET` to a long random text (`python -c "import secrets; print(secrets.token_hex(32))"`).
+4. Restart the backend. The frontend reads the client id from `/auth/config`, so it needs no extra setting.
+
+## Code challenges and the runner
+
+Learner code is never run on the MindMate server. It is sent to a code-execution service: the public [Judge0 CE](https://github.com/judge0/judge0) instance by default (free, shared, fair-use limits), or your own Judge0 server through `JUDGE0_URL`. Each submission is one request: the learner's function is wrapped in a harness that runs every hidden test and prints the results, and the server compares them with the expected answers.
+
+After deploying, open `/code/selftest` while signed in (or check `/code/status`) to confirm the runner works. Set `RUNNER=off` to hide code challenges entirely. `RUNNER=local` compiles with g++ on the same machine and is **not a secure sandbox**: use it only for development.
 
 ## How mastery works
 
 - Each concept starts at a score of 0.5. Every answer moves it: `score = 0.7 × score + 0.3 × (1 if correct else 0)`.
-- Status is `weak` (below 40%), `learning`, or `mastered` (at least 75% and at least 3 distinct correct questions).
+- Status is `weak` (below 40%), `learning`, or `mastered` (at least 75% and at least 3 distinct correct questions, code challenges included). Solving a code challenge counts once, like a correct answer; failed runs never lower the score.
 - Generated variants have computed answers. Every stored answer and template was cross-checked by compiling and running the C++ with `g++` (340 programs, no mismatches).
 
 ## Testing
 
 ```bash
 cd backend && pytest
-cd frontend && npm run build
-cd backend && python tools/verify_answers.py   # optional, needs g++
+cd frontend && npm test && npm run build
+cd backend && python tools/verify_answers.py   # optional, needs g++: checks every answer and every code challenge
 ```
 
 GitHub Actions runs both on every push.
@@ -151,12 +173,12 @@ GitHub Actions runs both on every push.
 ## Roadmap
 
 - [ ] More concepts: functions, hash maps, heaps, graphs, dynamic programming
-- [ ] Write-the-code questions graded by a sandboxed C++ runner
-- [ ] User accounts and saved progress across devices
+- [x] Write-the-code questions graded by a sandboxed C++ runner
+- [x] User accounts and saved progress across devices
 - [ ] Spaced repetition for mastered concepts
 - [ ] AI-generated question variants, validated by code execution
 
 ## Author
- - Jayatu Bhattad ([@Incarnate-Jayatu](https://github.com/Incarnate-Jayatu)).
+ - Jayatu ([@Incarnate-Jayatu](https://github.com/Incarnate-Jayatu)).
  - Manali ([@Manali0128](https://github.com/Manali0128)).
  - Asmi ([@asmideshpande307-commits](https://github.com/asmideshpande307-commits)).

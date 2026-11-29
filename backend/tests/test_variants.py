@@ -1,6 +1,6 @@
 import os, random, tempfile
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/t4.db"
 from fastapi.testclient import TestClient
+from tests.helpers import make_user
 from app.main import app
 from app.seed import MISCONCEPTIONS
 from app.db import SessionLocal
@@ -27,7 +27,7 @@ def test_every_template_is_well_formed():
 
 def test_exhausted_bank_yields_new_variants():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "V"}).json()["id"]
+        uid = make_user(c, "V")
         bank = c.get("/questions?concept_id=arrays").json()
         assert len(bank) == 9
         for q in bank:

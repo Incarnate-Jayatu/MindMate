@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, setUnauthorizedHandler } from "./api";
+import { Avatar, GoogleButton } from "./auth";
+import CodeQuestion from "./CodeQuestion";
+import History from "./History";
+import Home from "./Home";
 import KnowledgeMap from "./KnowledgeMap";
+import { getToken, setToken } from "./session";
+import TopicGrid from "./TopicGrid";
 import { Btn, Check, CodeBlock, Cross, Logo, Meter, NAMES, StatusChip, TOPIC_IDS, TopicPicker, splitPrompt } from "./ui";
 
+const SERVER_DOWN = "Can't reach the server. If the site was idle, give it a minute to wake up, then try again.";
+
 export default function App() {
+  const [booting, setBooting] = useState(true);
   const [stage, setStage] = useState("start");
   const [name, setName] = useState("");
   const [user, setUser] = useState(null);
@@ -21,20 +30,24 @@ export default function App() {
   const [insights, setInsights] = useState(null);
   const [lastStage, setLastStage] = useState("start");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState(TOPIC_IDS);
   const [concepts, setConcepts] = useState([]);
-
-  useEffect(() => {
-    api.concepts().then(setConcepts).catch(() => {});
-  }, []);
+  const [googleId, setGoogleId] = useState(null);
+  const [codeOn, setCodeOn] = useState(false);
+  const [codeQ, setCodeQ] = useState(null);
+  const [codeMode, setCodeMode] = useState("practice");
+  const [skipped, setSkipped] = useState([]);
+  const [hist, setHist] = useState(null);
 
   const run = async (fn) => {
     setBusy(true);
     setErr("");
+    setNotice("");
     try {
       await fn();
-    } catch {
-      setErr("Can't reach the server. If the site was idle, give it a minute to wake up, then try again.");
+    } catch (e) {
+      setErr(e?.status && e.status < 500 ? e.message : SERVER_DOWN);
     }
     setBusy(false);
   };
@@ -45,25 +58,22 @@ export default function App() {
     setExpl(null);
   };
 
-  const start = () =>
-    run(async () => {
-      const u = await api.createUser(name.trim() || "Student", selected);
-      setUser(u);
-      setMode("diag");
-      setAllDone(false);
-      setQs(await api.diagnostic(u.id));
-      setI(0);
-      setStage("quiz");
-    });
+  // ---------------------------------------------------------------- loading screens
+  const loadHome = async (u = user) => {
+    const [me, m, ins] = await Promise.all([api.me(), api.map(u.id), api.insights(u.id)]);
+    setUser(me);
+    setMap(m);
+    setInsights(ins);
+    setSelected(m.filter((c) => c.selected !== false).map((c) => c.concept_id));
+    setStage("home");
+  };
 
-  const q = qs[i];
-
-  const submit = () =>
-    run(async () => {
-      const r = await api.attempt(user.id, q.id, choice);
-      setRes(r);
-      if (!r.correct) setExpl(await api.explain(user.id, q.id, choice));
-    });
+  const loadMap = async () => {
+    const [m, ins] = await Promise.all([api.map(user.id), api.insights(user.id)]);
+    setMap(m);
+    setInsights(ins);
+    setStage("map");
+  };
 
   const showResults = async (finished = false) => {
     const [m, ins] = await Promise.all([api.map(user.id), api.insights(user.id)]);
@@ -73,13 +83,107 @@ export default function App() {
     setStage("done");
   };
 
-  const loadPractice = async (conceptId = target) => {
-    const r = await api.next(user.id, conceptId);
+  // ---------------------------------------------------------------- boot: remember who is signed in
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setToken(null);
+      setUser(null);
+      setStage("start");
+      setErr("Your session ended. Please sign in again.");
+    });
+    api.concepts().then(setConcepts).catch(() => {});
+    api.authConfig().then((c) => setGoogleId(c.google_client_id)).catch(() => {});
+    api.codeStatus().then((c) => setCodeOn(c.enabled)).catch(() => {});
+    (async () => {
+      if (getToken()) {
+        try {
+          const me = await api.me();
+          setUser(me);
+          await loadHome(me);
+        } catch (e) {
+          if (!e?.status) setErr(SERVER_DOWN);
+        }
+      }
+      setBooting(false);
+    })();
+    return () => setUnauthorizedHandler(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------------------------------------------------------------- sign in / out, starting the check
+  const adopt = (token, u) => {
+    setToken(token);
+    setUser(u);
+  };
+
+  const beginDiagnostic = async (u) => {
+    const list = await api.diagnostic(u.id);
+    reset();
+    setMode("diag");
+    setAllDone(false);
+    setQs(list);
+    setI(0);
+    setStage("quiz");
+  };
+
+  const start = () =>
+    run(async () => {
+      const r = await api.createUser(name.trim() || "Student", selected);
+      const u = { id: r.id, name: r.name, kind: "guest", attempts: 0 };
+      adopt(r.token, u);
+      await beginDiagnostic(u);
+    });
+
+  const startCheck = () =>
+    run(async () => {
+      await api.setTopics(user.id, selected);
+      await beginDiagnostic(user);
+    });
+
+  const onGoogle = (credential) =>
+    run(async () => {
+      const r = await api.google(credential);
+      adopt(r.token, r.user);
+      await loadHome(r.user);
+    });
+
+  const signOut = () => {
+    setToken(null);
+    setUser(null);
+    setMap([]);
+    setInsights(null);
+    setSkipped([]);
+    setErr("");
+    setNotice("");
+    reset();
+    setStage("start");
+    window.google?.accounts?.id?.disableAutoSelect?.();
+  };
+
+  // ---------------------------------------------------------------- multiple choice
+  const q = qs[i];
+
+  const submit = () =>
+    run(async () => {
+      const r = await api.attempt(user.id, q.id, choice);
+      setRes(r);
+      if (!r.correct) setExpl(await api.explain(user.id, q.id, choice));
+    });
+
+  const loadPractice = async (conceptId = target, skip = skipped) => {
+    const r = await api.next(user.id, conceptId, skip);
     if (r.done) return showResults(true);
     setFocus(r);
+    if (r.kind === "code") {
+      setCodeQ(r.code_question);
+      setCodeMode("practice");
+      setStage("code");
+      return undefined;
+    }
     setQs([r.question]);
     setI(0);
     setStage("quiz");
+    return undefined;
   };
 
   const next = () =>
@@ -87,7 +191,7 @@ export default function App() {
       reset();
       if (mode === "practice") return loadPractice();
       if (i + 1 < qs.length) return setI(i + 1);
-      await showResults();
+      return showResults();
     });
 
   const startPractice = (conceptId = null) =>
@@ -95,19 +199,52 @@ export default function App() {
       reset();
       setMode("practice");
       setTarget(conceptId);
-      await loadPractice(conceptId);
-    });
-
-  const openMap = () =>
-    run(async () => {
-      setLastStage(stage);
-      const [m, ins] = await Promise.all([api.map(user.id), api.insights(user.id)]);
-      setMap(m);
-      setInsights(ins);
-      setStage("map");
+      setSkipped([]);
+      await loadPractice(conceptId, []);
     });
 
   const finish = () => run(() => showResults());
+
+  // ---------------------------------------------------------------- code challenges
+  const loadCode = async (conceptId, skip = []) => {
+    const r = await api.codeNext(user.id, conceptId, skip);
+    if (!r.enabled) {
+      setNotice("Code questions are switched off on this server.");
+      return false;
+    }
+    if (!r.code_question) {
+      setNotice("You have solved every code challenge in this topic.");
+      return false;
+    }
+    setCodeQ(r.code_question);
+    setCodeMode("challenge");
+    setStage("code");
+    return true;
+  };
+
+  const startCode = (conceptId) => run(() => loadCode(conceptId));
+
+  const skipCode = () =>
+    run(async () => {
+      const nextSkipped = [...skipped, codeQ.id];
+      setSkipped(nextSkipped);
+      if (codeMode === "practice") return loadPractice(target, nextSkipped);
+      return loadMap();
+    });
+
+  const afterCode = () =>
+    run(async () => {
+      if (codeMode === "practice") return loadPractice();
+      if (!(await loadCode(codeQ.concept_id))) await loadMap();
+      return undefined;
+    });
+
+  // ---------------------------------------------------------------- map, topics, history
+  const openMap = () =>
+    run(async () => {
+      setLastStage(stage);
+      await loadMap();
+    });
 
   const openTopics = () =>
     run(async () => {
@@ -127,37 +264,62 @@ export default function App() {
   const addTopic = (id) =>
     run(async () => {
       const current = map.filter((c) => c.selected !== false).map((c) => c.concept_id);
-      const next = [...new Set([...current, id])];
-      await api.setTopics(user.id, next);
+      const nextSel = [...new Set([...current, id])];
+      await api.setTopics(user.id, nextSel);
       const [m, ins] = await Promise.all([api.map(user.id), api.insights(user.id)]);
       setMap(m);
       setInsights(ins);
-      setSelected(next);
+      setSelected(nextSel);
     });
+
+  const openHistory = () =>
+    run(async () => {
+      setHist(await api.history(user.id));
+      setStage("history");
+    });
+
+  const goHome = () => run(() => loadHome());
 
   const restart = () => {
     reset();
     setI(0);
-    setStage("start");
+    goHome();
   };
 
   const parts = q ? splitPrompt(q.prompt) : null;
   const answered = i + (res ? 1 : 0);
   const waitingForTutor = res && !res.correct && !expl && busy;
   const shown = map.filter((c) => c.selected !== false);
+  const textLink = "text-sm font-medium text-pencil underline underline-offset-4";
+
+  if (booting) {
+    return (
+      <div className="mx-auto max-w-5xl px-5 py-24 text-center">
+        <Logo />
+        <p className="mt-4 font-display text-xl font-bold">Loading your progress…</p>
+        <p className="mt-1 text-sm text-pencil">If the server was asleep this can take up to a minute.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-5 pb-20">
-      <header className="flex items-center justify-between py-6">
-        <div className="flex items-center gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 py-6">
+        <button type="button" className="flex items-center gap-3" onClick={user ? goHome : undefined} aria-label="MindMate home">
           <Logo />
           <span className="font-display text-2xl font-extrabold tracking-tight">MindMate</span>
-        </div>
-        {user && stage !== "start" && stage !== "map" && stage !== "topics" && (
-          <div className="flex gap-2">
-            <Btn ghost small onClick={openTopics} disabled={busy}>My topics</Btn>
-            <Btn ghost small onClick={openMap} disabled={busy}>Knowledge map</Btn>
-          </div>
+        </button>
+        {user && stage !== "start" && (
+          <nav className="flex flex-wrap items-center gap-2" aria-label="Main">
+            {stage !== "home" && <Btn ghost small onClick={goHome} disabled={busy}>Home</Btn>}
+            {stage !== "map" && <Btn ghost small onClick={openMap} disabled={busy}>Knowledge map</Btn>}
+            {stage !== "history" && <Btn ghost small onClick={openHistory} disabled={busy}>History</Btn>}
+            {stage !== "topics" && <Btn ghost small onClick={openTopics} disabled={busy}>My topics</Btn>}
+            <span className="ml-1 flex items-center gap-2">
+              <Avatar user={user} size={32} />
+              <button type="button" className={textLink} onClick={signOut}>Sign out</button>
+            </span>
+          </nav>
         )}
       </header>
 
@@ -165,6 +327,9 @@ export default function App() {
         <p role="alert" className="mx-auto mb-5 max-w-2xl rounded-xl border-2 border-pen bg-[#ffe1df] px-4 py-3 text-sm font-medium text-[#8f1d24]">
           {err}
         </p>
+      )}
+      {notice && (
+        <p role="status" className="mx-auto mb-5 max-w-2xl rounded-xl border-2 border-ink bg-sky px-4 py-3 text-sm font-medium">{notice}</p>
       )}
 
       {stage === "start" && (
@@ -176,7 +341,16 @@ export default function App() {
             <p className="mt-6 max-w-md text-lg leading-relaxed text-pencil">
               Pick the topics you want to practice. The check has one question per topic, and each wrong answer shows what you probably misunderstood, then explains it.
             </p>
-            <div className="mt-8 max-w-xl">
+
+            {googleId && (
+              <div className="mt-8 max-w-md">
+                <p className="mb-2 text-sm text-pencil">Sign in to keep your progress and history on every device.</p>
+                <GoogleButton clientId={googleId} onCredential={onGoogle} />
+                <p className="mb-1 mt-5 text-sm text-pencil">Or try it as a guest:</p>
+              </div>
+            )}
+
+            <div className="mt-6 max-w-xl">
               <p className="font-hand mb-3 text-2xl text-pencil">pick your topics</p>
               <TopicPicker selected={selected} onChange={setSelected} concepts={concepts} />
             </div>
@@ -207,6 +381,11 @@ export default function App() {
             </p>
           </div>
         </section>
+      )}
+
+      {stage === "home" && user && (
+        <Home user={user} map={map} insights={insights} concepts={concepts} selected={selected} setSelected={setSelected}
+          googleId={googleId} onGoogle={onGoogle} onStartCheck={startCheck} onPractice={() => startPractice()} busy={busy} />
       )}
 
       {stage === "quiz" && q && (
@@ -284,9 +463,7 @@ export default function App() {
                     {mode === "practice" ? "Next question" : i + 1 < qs.length ? "Next question" : "See results"}
                   </Btn>
                   {mode === "practice" && (
-                    <button type="button" className="text-sm font-medium text-pencil underline underline-offset-4" onClick={finish} disabled={busy}>
-                      Finish
-                    </button>
+                    <button type="button" className={textLink} onClick={finish} disabled={busy}>Finish</button>
                   )}
                 </>
               )}
@@ -295,11 +472,22 @@ export default function App() {
         </div>
       )}
 
-      {stage === "map" && insights && (
-        <div className="mx-auto max-w-2xl">
-          <KnowledgeMap map={map} insights={insights} busy={busy} onPractice={(id) => startPractice(id)} onAddTopic={addTopic} onBack={() => setStage(lastStage)} />
+      {stage === "code" && codeQ && (
+        <div className="mx-auto max-w-3xl">
+          <CodeQuestion key={codeQ.id} q={codeQ} concept={NAMES[codeQ.concept_id] ?? codeQ.concept_id} busy={busy}
+            onSubmit={(code) => api.codeSubmit(user.id, codeQ.id, code)} onSolution={() => api.codeSolution(user.id, codeQ.id)}
+            onSkip={skipCode} onNext={afterCode} />
         </div>
       )}
+
+      {stage === "map" && insights && (
+        <div className="mx-auto max-w-2xl">
+          <KnowledgeMap map={map} insights={insights} busy={busy} codeOn={codeOn} onPractice={(id) => startPractice(id)}
+            onAddTopic={addTopic} onCode={startCode} onBack={() => (lastStage === "map" || lastStage === "start" ? goHome() : setStage(lastStage))} />
+        </div>
+      )}
+
+      {stage === "history" && hist && <History data={hist} />}
 
       {stage === "topics" && (
         <div className="mx-auto max-w-2xl">
@@ -310,7 +498,7 @@ export default function App() {
           </section>
           <div className="mt-6 flex items-center gap-5">
             <Btn onClick={saveTopics} disabled={busy || selected.length === 0}>Save topics</Btn>
-            <button type="button" className="text-sm font-medium text-pencil underline underline-offset-4" onClick={() => setStage(lastStage)}>
+            <button type="button" className={textLink} onClick={() => (lastStage === "topics" || lastStage === "start" ? goHome() : setStage(lastStage))}>
               Cancel
             </button>
           </div>
@@ -324,42 +512,15 @@ export default function App() {
             {shown.filter((c) => c.status === "mastered").length} of {shown.length} topics mastered.
             {!allDone && " Practice a topic to move its bar."}
           </p>
-          <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            {shown.map((c) => {
-              const mis = (insights?.misconceptions ?? []).filter((m) => m.concept_id === c.concept_id);
-              return (
-                <div key={c.concept_id} className="sheet p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-xl font-bold">{c.name}</span>
-                    <StatusChip status={c.status} />
-                  </div>
-                  <div className="mt-3 flex items-center gap-3">
-                    <div className="flex-1"><Meter score={c.score} status={c.status} /></div>
-                    <span className="text-sm text-pencil">{Math.round(c.score * 100)}%</span>
-                  </div>
-                  {mis.length > 0 && (
-                    <ul className="mt-3 space-y-1.5 text-sm leading-relaxed">
-                      {mis.map((m) => <li key={m.id}><mark className="hl">{m.description}</mark></li>)}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <TopicGrid items={shown} insights={insights} />
           <div className="mt-8 flex flex-wrap items-center gap-5">
             {allDone ? (
               <p className="font-display text-xl font-bold text-pass">Every topic is mastered. Nice work.</p>
             ) : (
-              <Btn onClick={() => startPractice()} disabled={busy}>
-                {mode === "practice" ? "Continue practice" : "Start practice"}
-              </Btn>
+              <Btn onClick={() => startPractice()} disabled={busy}>{mode === "practice" ? "Continue practice" : "Start practice"}</Btn>
             )}
-            <button type="button" className="text-sm font-medium text-pencil underline underline-offset-4" onClick={openTopics} disabled={busy}>
-              Change topics
-            </button>
-            <button type="button" className="text-sm font-medium text-pencil underline underline-offset-4" onClick={restart}>
-              Start over
-            </button>
+            <button type="button" className={textLink} onClick={openTopics} disabled={busy}>Change topics</button>
+            <button type="button" className={textLink} onClick={restart}>Back to home</button>
           </div>
         </div>
       )}

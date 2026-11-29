@@ -1,12 +1,11 @@
-import os, tempfile
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/t2.db"
 from fastapi.testclient import TestClient
+from tests.helpers import make_user
 from app.main import app
 from app import tutor
 import httpx
 
 def _setup(c):
-    uid = c.post("/users", json={"name": "J"}).json()["id"]
+    uid = make_user(c, "J")
     q = c.get("/diagnostic").json()[0]
     return uid, q
 

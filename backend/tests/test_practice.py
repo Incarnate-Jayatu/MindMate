@@ -1,6 +1,5 @@
-import os, tempfile
-os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/t3.db"
 from fastapi.testclient import TestClient
+from tests.helpers import make_user
 from app.main import app
 from app.db import SessionLocal
 from app.models import Question
@@ -15,7 +14,7 @@ def _answer(c, uid, qid, correct):
     return c.post("/attempts", json={"user_id": uid, "question_id": qid, "choice": _choice(qid, correct)}).json()
 
 def _wrong_diagnostic(c):
-    uid = c.post("/users", json={"name": "J"}).json()["id"]
+    uid = make_user(c, "J")
     diag = c.get("/diagnostic").json()
     for q in diag:
         _answer(c, uid, q["id"], False)
@@ -55,7 +54,7 @@ def test_practice_reaches_mastery():
 
 def test_repeating_one_question_is_not_mastery():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "K"}).json()["id"]
+        uid = make_user(c, "K")
         q = c.get("/diagnostic").json()[0]
         for _ in range(6):
             r = _answer(c, uid, q["id"], True)
@@ -69,7 +68,7 @@ def test_insights_and_targeted_practice():
         assert len(ins["misconceptions"]) >= 3
         r = c.get(f"/practice/next?user_id={uid}&concept_id=queues").json()
         assert r["concept_id"] == "queues"
-        assert c.get("/insights/9999").status_code == 404
+        assert c.get("/insights/9999").status_code == 403   # not your account
 
 def test_prerequisite_gating():
     with TestClient(app) as c:
@@ -82,7 +81,7 @@ def test_prerequisite_gating():
 
 def test_topic_selection_limits_diagnostic_and_practice():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "T", "topics": ["arrays", "sorting"]}).json()["id"]
+        uid = make_user(c, "T", topics=["arrays", "sorting"])
         assert set(c.get(f"/diagnostic?user_id={uid}").json()[i]["concept_id"] for i in range(2)) == {"arrays", "sorting"}
         assert len(c.get(f"/diagnostic?user_id={uid}").json()) == 2
         assert len(c.get("/diagnostic").json()) == 12
@@ -101,7 +100,7 @@ def test_topic_selection_limits_diagnostic_and_practice():
 
 def test_changing_topics_and_validation():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "U"}).json()["id"]
+        uid = make_user(c, "U")
         assert len(c.get(f"/users/{uid}/topics").json()["topics"]) == 12      # default: every topic
         assert c.put(f"/users/{uid}/topics", json={"topics": ["bits"]}).json() == {"topics": ["bits"]}
         assert c.get(f"/practice/next?user_id={uid}").json()["concept_id"] == "bits"
@@ -109,10 +108,10 @@ def test_changing_topics_and_validation():
         assert c.put(f"/users/{uid}/topics", json={"topics": []}).status_code == 422
         assert c.put(f"/users/{uid}/topics", json={"topics": ["nope"]}).status_code == 422
         assert c.post("/users", json={"name": "V", "topics": ["nope"]}).status_code == 422
-        assert c.put("/users/99999/topics", json={"topics": ["bits"]}).status_code == 404
+        assert c.put("/users/99999/topics", json={"topics": ["bits"]}).status_code == 403
 
 def test_unselected_prerequisite_does_not_block():
     with TestClient(app) as c:
-        uid = c.post("/users", json={"name": "W", "topics": ["queues"]}).json()["id"]   # builds on stacks, which is not chosen
+        uid = make_user(c, "W", topics=["queues"])   # builds on stacks, which is not chosen
         r = c.get(f"/practice/next?user_id={uid}").json()
         assert r["concept_id"] == "queues"

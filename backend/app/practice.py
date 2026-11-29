@@ -1,5 +1,5 @@
-from .models import Concept, Question, Attempt, Mastery
-from . import variants, topics
+from .models import Concept, Question, Attempt, Mastery, CodeQuestion, CodeAttempt
+from . import variants, topics, runner
 
 def _target_difficulty(score: float) -> int:
     return 1 if score < 0.4 else 2 if score < 0.65 else 3
@@ -20,7 +20,16 @@ def choose_concept(db, user_id: int):
     ready = [c for c in open_ if not any(st.get(p) == "weak" for p in c.prereqs if p in chosen_ids)]
     return min(ready or open_, key=lambda c: sc[c.id]), st, sc, open_
 
-def pick(db, user_id: int, concept_id: str | None = None):
+def solved_code_ids(db, user_id: int):
+    return {i for (i,) in db.query(CodeAttempt.code_question_id).filter(CodeAttempt.user_id == user_id, CodeAttempt.verdict == "accepted")}
+
+def next_code_question(db, user_id: int, concept_id: str, skip=()):
+    """The easiest code question in this topic the learner has not solved (or skipped this session)."""
+    done = solved_code_ids(db, user_id) | set(skip)
+    return next(iter(db.query(CodeQuestion).filter(CodeQuestion.concept_id == concept_id, ~CodeQuestion.id.in_(done))
+                     .order_by(CodeQuestion.difficulty, CodeQuestion.id)), None)
+
+def pick(db, user_id: int, concept_id: str | None = None, skip_code=()):
     """Returns (concept, status, score, question) or None when every concept is mastered."""
     chosen = choose_concept(db, user_id)
     if chosen is None:
@@ -28,6 +37,11 @@ def pick(db, user_id: int, concept_id: str | None = None):
     c, st, sc, open_ = chosen
     if concept_id:  # learner picked a concept on the map (ignored if already mastered)
         c = next((x for x in open_ if x.id == concept_id), c)
+
+    if _target_difficulty(sc[c.id]) == 3 and runner.enabled():  # ready for the hardest level: write real code
+        cq = next_code_question(db, user_id, c.id, skip_code)
+        if cq:
+            return c, st[c.id], sc[c.id], cq
 
     qs = db.query(Question).filter_by(concept_id=c.id).all()
     last = {}

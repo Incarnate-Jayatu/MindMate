@@ -29,7 +29,7 @@ function layout(map) {
   };
 }
 
-export default function KnowledgeMap({ map, insights, busy, onPractice, onAddTopic, onBack }) {
+export default function KnowledgeMap({ map, insights, busy, codeOn, onPractice, onAddTopic, onCode, onBack }) {
   const rec = insights.recommended;
   const [sel, setSel] = useState(rec?.concept_id ?? map[0]?.concept_id);
   const { pos, width, height } = layout(map);
@@ -123,11 +123,16 @@ export default function KnowledgeMap({ map, insights, busy, onPractice, onAddTop
                 {cur.prereqs.length > 0 && ` · builds on ${cur.prereqs.map((p) => names[p] ?? NAMES[p] ?? p).join(", ")}`}
               </p>
             </div>
-            {cur.selected === false ? (
-              <Btn small disabled={busy} onClick={() => onAddTopic(cur.concept_id)}>Add to my topics</Btn>
-            ) : (
-              cur.status !== "mastered" && <Btn small disabled={busy} onClick={() => onPractice(cur.concept_id)}>Practice</Btn>
-            )}
+            <div className="flex flex-wrap gap-2">
+              {cur.selected === false ? (
+                <Btn small disabled={busy} onClick={() => onAddTopic(cur.concept_id)}>Add to my topics</Btn>
+              ) : (
+                <>
+                  {cur.status !== "mastered" && <Btn small disabled={busy} onClick={() => onPractice(cur.concept_id)}>Practice</Btn>}
+                  {codeOn && <Btn small ghost disabled={busy} onClick={() => onCode(cur.concept_id)}>Code challenge</Btn>}
+                </>
+              )}
+            </div>
           </div>
           <div className="mt-3"><Meter score={cur.score} status={cur.status} /></div>
           {curMis.length > 0 && (

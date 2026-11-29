@@ -7,6 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import variants
 from app.seed import QUESTIONS, VERIFY
+from app import judge
+from app.code_bank import CODE_QUESTIONS
+from types import SimpleNamespace
 
 def check(job):
     label, prog, expected = job
@@ -21,6 +24,20 @@ def check(job):
         out = subprocess.run([exe], capture_output=True, text=True, timeout=5).stdout.strip()
         return None if out == expected else f"{label}: program printed {out!r}, stored answer {expected!r}"
 
+def check_code(q):
+    """The reference solution must pass every hidden test, and the untouched starter code must not."""
+    os.environ["RUNNER"] = "local"
+    cq = SimpleNamespace(**q)
+    sol = judge.grade(cq, q["solution"])
+    if sol["verdict"] != "accepted":
+        return f"[code] {q['title']}: reference solution gave {sol['verdict']} ({sol['passed']}/{sol['total']}) {sol.get('message')} {sol.get('fail')}"
+    if len(q["tests"]) < 4:
+        return f"[code] {q['title']}: needs at least 4 tests"
+    start = judge.grade(cq, q["starter"])
+    if start["verdict"] == "accepted":
+        return f"[code] {q['title']}: the empty starter code already passes"
+    return None
+
 def main(seeds=8):
     jobs = []
     for q in QUESTIONS:
@@ -33,7 +50,8 @@ def main(seeds=8):
             jobs.append((f"[variant {concept}/{diff}/seed {sd}]", cpp, correct))
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as ex:
         problems = [p for p in ex.map(check, jobs) if p]
-    print(f"checked {len(jobs)} programs, problems: {len(problems)}")
+        problems += [p for p in ex.map(check_code, CODE_QUESTIONS) if p]
+    print(f"checked {len(jobs)} programs and {len(CODE_QUESTIONS)} code questions, problems: {len(problems)}")
     for p in problems:
         print(" -", p)
     sys.exit(1 if problems else 0)

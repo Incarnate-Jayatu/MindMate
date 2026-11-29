@@ -363,3 +363,5 @@ def seed(db):
     have_q = {q.prompt for q in db.query(Question)}
     db.add_all([Question(**q) for q in QUESTIONS if q["prompt"] not in have_q])
     db.commit()
+    from .code_bank import seed_code  # imported here to avoid a circular import
+    seed_code(db)

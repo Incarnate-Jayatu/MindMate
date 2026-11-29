@@ -93,6 +93,17 @@
   .opt-right .badge { background: var(--color-pass); border-color: var(--color-pass); color: #fff; }
   .opt-wrong .badge { background: var(--color-pen); border-color: var(--color-pen); color: #fff; }
 
+  .badge-ok { background: var(--color-pass); border-color: var(--color-pass); color: #fff; }
+  .badge-bad { background: var(--color-pen); border-color: var(--color-pen); color: #fff; }
+
+  /* code editor */
+  .code-editor {
+    width: 100%; min-height: 15rem; resize: vertical; background: #131b45; color: #e8ecff; caret-color: var(--color-marker);
+    border: 2px solid var(--color-ink); border-radius: 12px; padding: 1rem 1.1rem; tab-size: 2;
+    font-family: var(--font-mono); font-size: .92rem; line-height: 1.7; white-space: pre; overflow: auto;
+  }
+  .code-editor:focus { outline: none; box-shadow: 0 0 0 4px var(--color-marker); }
+
   /* code */
   .code {
     background: #131b45; color: #e8ecff; border: 2px solid var(--color-ink); border-radius: 12px;
