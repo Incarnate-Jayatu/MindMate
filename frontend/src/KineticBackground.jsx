@@ -1,95 +1,71 @@
 import { useEffect, useRef } from "react";
 
+// A lightweight, dependency-free pseudo-3D neural field. Nodes live in 3D space,
+// rotate gently and respond to pointer position through parallax + repulsion.
 export default function KineticBackground() {
   const canvasRef = useRef(null);
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
-    let width = 0, height = 0, raf = 0, particles = [], dpr = 1;
-    const mouse = { x: -9999, y: -9999, active: false };
-    const palette = ["99, 102, 241", "56, 189, 248", "167, 139, 250", "45, 212, 191"];
+    let w = 0, h = 0, dpr = 1, raf = 0, nodes = [], tick = 0;
+    const pointer = { x: 0, y: 0, nx: 0, ny: 0, active: false };
+    const colors = ["99,102,241", "56,189,248", "167,139,250", "45,212,191", "129,140,248"];
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth; height = window.innerHeight;
-      canvas.width = width * dpr; canvas.height = height * dpr;
-      canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(210, Math.max(95, Math.floor(width * height / 7200)));
-      particles = Array.from({ length: count }, (_, i) => {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = .15 + Math.random() * .42;
-        return { x: Math.random() * width, y: Math.random() * height,
-          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-          r: .8 + Math.random() * 2.2, color: palette[i % palette.length], phase: Math.random() * 6.28 };
+      dpr = Math.min(devicePixelRatio || 1, 2); w = innerWidth; h = innerHeight;
+      canvas.width = w*dpr; canvas.height = h*dpr; canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const count = Math.min(260, Math.max(150, Math.floor(w*h/4800)));
+      nodes = Array.from({length:count},(_,i)=>{
+        // Distribute through a broad, softly spherical volume.
+        const theta = Math.random()*Math.PI*2, z = Math.random()*2-1, rr = Math.sqrt(1-z*z);
+        const radius = .25+Math.random()*.78;
+        return { x:Math.cos(theta)*rr*radius, y:z*radius, z:Math.sin(theta)*rr*radius,
+          phase:Math.random()*Math.PI*2, size:.7+Math.random()*2.1, color:colors[i%colors.length], drift:Math.random()*.35 };
       });
     };
-    const move = e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true; };
-    const leave = () => { mouse.active = false; mouse.x = -9999; mouse.y = -9999; };
-    const draw = () => {
-      ctx.clearRect(0, 0, width, height);
-      // Soft, multi-colour halo follows the cursor
-      if (mouse.active) {
-        const halo = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, 340);
-        halo.addColorStop(0, "rgba(99,102,241,.12)");
-        halo.addColorStop(.42, "rgba(56,189,248,.055)");
-        halo.addColorStop(1, "rgba(99,102,241,0)");
-        ctx.fillStyle = halo; ctx.fillRect(0, 0, width, height);
-      }
-      // Gentle ambient glows
-      const glow1 = ctx.createRadialGradient(width*.18, height*.22, 0, width*.18, height*.22, Math.max(width,height)*.48);
-      glow1.addColorStop(0, "rgba(129,140,248,.07)"); glow1.addColorStop(1, "rgba(129,140,248,0)");
-      ctx.fillStyle = glow1; ctx.fillRect(0,0,width,height);
-      const glow2 = ctx.createRadialGradient(width*.84, height*.78, 0, width*.84, height*.78, Math.max(width,height)*.4);
-      glow2.addColorStop(0, "rgba(34,211,238,.055)"); glow2.addColorStop(1, "rgba(34,211,238,0)");
-      ctx.fillStyle = glow2; ctx.fillRect(0,0,width,height);
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-        if (mouse.active) {
-          const dx = p.x - mouse.x, dy = p.y - mouse.y, dist = Math.hypot(dx,dy);
-          if (dist < 190 && dist > 0) {
-            const force = (190-dist)/190 * .9;
-            p.vx += dx/dist * force * .045; p.vy += dy/dist * force * .045;
-          }
-        }
-        p.vx += Math.sin(p.phase + Date.now()*.00025)*.003;
-        p.vy += Math.cos(p.phase + Date.now()*.00022)*.003;
-        p.vx *= .992; p.vy *= .992;
-        const max = .9; const speed = Math.hypot(p.vx,p.vy);
-        if (speed > max) { p.vx *= max/speed; p.vy *= max/speed; }
-        p.x += p.vx; p.y += p.vy;
-        if (p.x < -8) p.x = width+8; if (p.x > width+8) p.x = -8;
-        if (p.y < -8) p.y = height+8; if (p.y > height+8) p.y = -8;
-
-        // Network links, softly tinted and brighter near the cursor
-        for (let j = i+1; j < particles.length; j++) {
-          const q = particles[j], dx = q.x-p.x, dy = q.y-p.y, dist = Math.hypot(dx,dy);
-          if (dist < 145) {
-            const nearMouse = mouse.active && Math.hypot((p.x+q.x)/2-mouse.x,(p.y+q.y)/2-mouse.y) < 230;
-            ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(q.x,q.y);
-            ctx.strokeStyle = `rgba(${nearMouse ? "125,160,255" : p.color},${(1-dist/145)*(nearMouse?.28:.13)})`;
-            ctx.lineWidth = nearMouse ? 1.15 : .75; ctx.stroke();
-          }
-        }
-        // Glow around nodes + crisp center
-        ctx.beginPath(); ctx.arc(p.x,p.y,p.r*3.5,0,Math.PI*2);
-        ctx.fillStyle = `rgba(${p.color},.09)`; ctx.fill();
-        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-        ctx.fillStyle = `rgba(${p.color},${.5+Math.sin(p.phase+Date.now()*.001)*.2})`; ctx.fill();
-      }
-      // Cursor ripple rings
-      if (mouse.active) {
-        ctx.beginPath(); ctx.arc(mouse.x,mouse.y,24+Math.sin(Date.now()*.003)*3,0,Math.PI*2);
-        ctx.strokeStyle = "rgba(129,140,248,.22)"; ctx.lineWidth = 1; ctx.stroke();
-        ctx.beginPath(); ctx.arc(mouse.x,mouse.y,6,0,Math.PI*2);
-        ctx.fillStyle = "rgba(165,180,252,.35)"; ctx.fill();
-      }
-      raf = requestAnimationFrame(draw);
+    const onMove=e=>{pointer.nx=(e.clientX/w-.5)*2;pointer.ny=(e.clientY/h-.5)*2;pointer.active=true;};
+    const onLeave=()=>{pointer.active=false;pointer.nx=pointer.ny=0;};
+    const project=(n,rot)=>{
+      const a=rot+pointer.x*.22, b=pointer.y*.16;
+      let x=n.x*Math.cos(a)-n.z*Math.sin(a), z=n.x*Math.sin(a)+n.z*Math.cos(a);
+      let y=n.y*Math.cos(b)-z*Math.sin(b); z=n.y*Math.sin(b)+z*Math.cos(b);
+      const perspective=480/(480+z*260);
+      return {x:w*.5+x*Math.min(w,h)*.62*perspective, y:h*.5+y*Math.min(w,h)*.62*perspective,
+        depth:z, scale:perspective};
     };
-    resize(); draw();
-    window.addEventListener("resize", resize); window.addEventListener("mousemove", move); window.addEventListener("mouseleave", leave);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); window.removeEventListener("mousemove", move); window.removeEventListener("mouseleave", leave); };
-  }, []);
-  return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true" />;
+    const draw=()=>{
+      tick+=.008; pointer.x+=(pointer.nx-pointer.x)*.035;pointer.y+=(pointer.ny-pointer.y)*.035;
+      ctx.clearRect(0,0,w,h);
+      // Ambient aurora-like wash
+      const wash=ctx.createRadialGradient(w*.5,h*.48,0,w*.5,h*.48,Math.max(w,h)*.7);
+      wash.addColorStop(0,"rgba(73,86,180,.075)");wash.addColorStop(.45,"rgba(24,161,210,.035)");wash.addColorStop(1,"rgba(0,0,0,0)");
+      ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
+      if(pointer.active){const g=ctx.createRadialGradient(pointer.nx*w/2+w/2,pointer.ny*h/2+h/2,0,pointer.nx*w/2+w/2,pointer.ny*h/2+h/2,300);g.addColorStop(0,"rgba(90,110,255,.14)");g.addColorStop(1,"rgba(90,110,255,0)");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);}
+      const rot=tick+(pointer.x*.18); const pts=nodes.map(n=>project(n,rot));
+      // Connections, weighted by depth and pointer proximity.
+      for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){
+        const p=pts[i],q=pts[j],dx=q.x-p.x,dy=q.y-p.y,dist=Math.hypot(dx,dy);
+        if(dist<Math.min(150,Math.max(100,w*.115))){
+          const midx=(p.x+q.x)/2,midy=(p.y+q.y)/2,near=pointer.active&&Math.hypot(midx-(pointer.nx*w/2+w/2),midy-(pointer.ny*h/2+h/2))<250;
+          const alpha=(1-dist/150)*(.11+Math.max(0,(p.depth+q.depth+2)/4)*.08)+(near?.24:0);
+          ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.strokeStyle=`rgba(${near?"130,170,255":nodes[i].color},${Math.min(.5,alpha)})`;ctx.lineWidth=near?1.25:.65;ctx.stroke();
+        }
+      }
+      // Depth-sorted luminous nodes
+      pts.map((p,i)=>({p,n:nodes[i]})).sort((a,b)=>a.p.depth-b.p.depth).forEach(({p,n})=>{
+        const pulse=.72+.28*Math.sin(tick*2.4+n.phase),r=n.size*p.scale*pulse;
+        ctx.beginPath();ctx.arc(p.x,p.y,r*5.5,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},${.035+.035*pulse})`;ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,r*2.1,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},.16)`;ctx.fill();
+        ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=`rgba(${n.color},${.55+.3*pulse})`;ctx.fill();
+      });
+      // Pointer focal rings
+      if(pointer.active){const x=pointer.nx*w/2+w/2,y=pointer.ny*h/2+h/2;ctx.beginPath();ctx.arc(x,y,35+Math.sin(tick*3)*3,0,Math.PI*2);ctx.strokeStyle="rgba(125,160,255,.25)";ctx.lineWidth=1;ctx.stroke();}
+      if(!reduced)raf=requestAnimationFrame(draw);
+    };
+    resize();draw();window.addEventListener("resize",resize);window.addEventListener("mousemove",onMove);window.addEventListener("mouseleave",onLeave);
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener("resize",resize);window.removeEventListener("mousemove",onMove);window.removeEventListener("mouseleave",onLeave);};
+  },[]);
+  return <canvas ref={canvasRef} className="kinetic-canvas" aria-hidden="true"/>;
 }
