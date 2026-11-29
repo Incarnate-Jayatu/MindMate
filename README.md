@@ -16,6 +16,22 @@ flowchart LR
     E -->|yes| F[Next topic]
 ```
 
+## Deployed website
+
+- **Frontend:** [MindMate](https://mindmate-69uu.onrender.com/)
+
+## Deployment
+
+### Wake up the backend before using the website
+
+The backend is hosted on Render and may go to sleep when inactive. Before starting a session, open the health-check URL below in your browser and wait for it to respond. This wakes up the backend service.
+
+- **Backend health check:** [https://mindmate-69uu.onrender.com/health](https://mindmate-69uu.onrender.com/health)
+
+- **Database:** Supabase (use the *Session pooler* connection string).
+- **Backend:** Render web service. Root directory `backend`, build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `DATABASE_URL`, and optionally `GROQ_API_KEY`.
+- **Frontend:** Vercel. Root directory `frontend`, and set `VITE_API_URL` to the Render address. Then add the Vercel address to `CORS_ORIGINS` on Render.
+
 ## Features
 
 | Feature | How it works |
@@ -166,22 +182,6 @@ cd backend && python tools/verify_answers.py   # optional, needs g++: checks eve
 ```
 
 GitHub Actions runs both on every push.
-
-## Deployed website
-
-- **Frontend:** [MindMate](https://mindmate-69uu.onrender.com/)
-
-## Deployment
-
-### Wake up the backend before using the website
-
-The backend is hosted on Render and may go to sleep when inactive. Before starting a session, open the health-check URL below in your browser and wait for it to respond. This wakes up the backend service.
-
-- **Backend health check:** [https://mindmate-69uu.onrender.com/health](https://mindmate-69uu.onrender.com/health)
-
-- **Database:** Supabase (use the *Session pooler* connection string).
-- **Backend:** Render web service. Root directory `backend`, build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `DATABASE_URL`, and optionally `GROQ_API_KEY`.
-- **Frontend:** Vercel. Root directory `frontend`, and set `VITE_API_URL` to the Render address. Then add the Vercel address to `CORS_ORIGINS` on Render.
 
 ## Roadmap
 
