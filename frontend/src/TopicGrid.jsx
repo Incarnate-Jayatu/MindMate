@@ -1,4 +1,4 @@
-import { Meter, StatusChip } from "./ui";
+import { Meter, StatusChip, pctOf } from "./ui";
 
 /** One card per topic: status, score bar and the misunderstandings found so far. */
 export default function TopicGrid({ items, insights }) {
@@ -15,7 +15,7 @@ export default function TopicGrid({ items, insights }) {
             <div className="mt-3 flex items-center gap-3">
               <div className="flex-1"><Meter score={c.score} status={c.status} /></div>
               <span className="text-sm text-pencil">
-                {c.status === "unseen" ? 0 : Math.round(c.score * 100)}%
+                {pctOf(c.score, c.status)}%
               </span>
             </div>
             {mis.length > 0 && (

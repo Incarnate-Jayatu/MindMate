@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Btn, NAMES, StatusChip, Meter } from "./ui";
+import { Btn, NAMES, StatusChip, Meter, pctOf } from "./ui";
 
 const FILL = { unseen: "#ffffff", weak: "#ffd6d3", learning: "#ffe9a8", mastered: "#c7f0da" };
 const W = 170, H = 76, GX = 90, GY = 30, PAD = 22;
@@ -90,7 +90,7 @@ export default function KnowledgeMap({ map, insights, busy, codeOn, onPractice, 
                 <rect x={x + 4} y={y + 4} width={W} height={H} rx="14" fill={isSel ? "#ffe45c" : INK} stroke={INK} strokeWidth="2" />
                 <rect x={x} y={y} width={W} height={H} rx="14" fill={FILL[c.status] ?? FILL.unseen} stroke={INK} strokeWidth="2" />
                 <text x={x + 14} y={y + 31} fill={INK} style={{ fontFamily: "var(--font-display)", fontWeight: 700, fontSize: 16 }}>{c.name}</text>
-                <text x={x + 14} y={y + 55} fill="#5a6590" style={{ fontFamily: "var(--font-sans)", fontSize: 13 }}>{Math.round(c.score * 100)}%</text>
+                <text x={x + 14} y={y + 55} fill="#5a6590" style={{ fontFamily: "var(--font-sans)", fontSize: 13 }}>{pctOf(c.score, c.status)}%</text>
                 {isRec && (
                   <g transform={`translate(${x + W - 66}, ${y - 13}) rotate(3)`}>
                     <rect width="76" height="24" rx="7" fill="#ffe45c" stroke={INK} strokeWidth="2" />

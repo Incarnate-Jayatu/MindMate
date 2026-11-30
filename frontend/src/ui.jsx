@@ -37,8 +37,11 @@ export function StatusChip({ status }) {
 }
 
 
+/** Unseen topics carry a 0.5 prior in the DB; always display them as 0%. */
+export const pctOf = (score, status) => (status === "unseen" ? 0 : Math.round(score * 100));
+
 export function Meter({ score, status }) {
-  const pct = status === "unseen" ? 0 : Math.round(score * 100);
+  const pct = pctOf(score, status);
   return (
     <div className="meter" role="img" aria-label={`${pct}% score`}>
       <div className="meter-fill" style={{ width: `${pct}%`, background: FILL[status] ?? FILL.unseen }} />
