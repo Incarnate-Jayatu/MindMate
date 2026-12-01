@@ -193,5 +193,5 @@ GitHub Actions runs both on every push.
 
 ## Author
  - Jayatu Bhattad ([@Incarnate-Jayatu](https://github.com/Incarnate-Jayatu)).
- - Manali ([@Manali0128](https://github.com/Manali0128)).
+ - Manali Deshpande ([@Manali0128](https://github.com/Manali0128)).
  - Asmi Deshpande ([@asmideshpande307-commits](https://github.com/asmideshpande307-commits)).
