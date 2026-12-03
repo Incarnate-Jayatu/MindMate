@@ -195,3 +195,8 @@ GitHub Actions runs both on every push.
  - Jayatu Bhattad ([@Incarnate-Jayatu](https://github.com/Incarnate-Jayatu)).
  - Manali Deshpande ([@Manali0128](https://github.com/Manali0128)).
  - Asmi Deshpande ([@asmideshpande307-commits](https://github.com/asmideshpande307-commits)).
+
+## © Copyright
+
+Copyright © 2026 Jayatu Bhattad, Manali Deshpande, and Asmi Deshpande. All Rights Reserved.
+
